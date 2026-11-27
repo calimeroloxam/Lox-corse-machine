@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#172d43">
+  <meta name="description" content="LOX'CORSE MACHINE - suivi des départs et retours de machines">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles.css">
+  <title>LOX'CORSE MACHINE</title>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-mark">LC</div>
+    <div><strong>LOX'CORSE MACHINE</strong><small>Suivi des machines</small></div>
+    <button id="logoutBtn" class="link hidden">Déconnexion</button>
+  </header>
+
+  <main>
+    <section id="configScreen" class="panel hidden">
+      <h1>Configuration</h1>
+      <p>Renseigne les clés publiques de ton projet Supabase. Elles seront enregistrées sur cet appareil.</p>
+      <label>URL du projet Supabase<input id="supabaseUrl" placeholder="https://xxxx.supabase.co"></label>
+      <label>Clé publique (anon / publishable)<input id="supabaseKey" placeholder="sb_publishable_... ou clé anon"></label>
+      <button id="saveConfig" class="primary">Enregistrer la configuration</button>
+      <p class="hint">Ne colle jamais une clé <b>service_role</b> ici.</p>
+    </section>
+
+    <section id="loginScreen" class="panel hidden">
+      <h1>Connexion</h1>
+      <p>Connecte-toi avec le compte créé dans Supabase.</p>
+      <label>Adresse e-mail<input id="email" type="email" autocomplete="username" placeholder="nom@entreprise.fr"></label>
+      <label>Mot de passe<input id="password" type="password" autocomplete="current-password"></label>
+      <button id="loginBtn" class="primary">Se connecter</button>
+      <p id="loginMessage" class="message"></p>
+    </section>
+
+    <section id="homeScreen" class="hidden">
+      <div class="welcome"><span class="eyebrow">ESPACE OPÉRATEUR</span><h1>Que souhaitez-vous faire ?</h1></div>
+      <div class="home-actions">
+        <button id="startDepart" class="action-card depart"><span class="action-icon">↗</span><b>DÉPART</b><small>Créer un état des lieux</small></button>
+        <button id="startRetour" class="action-card retour"><span class="action-icon">↙</span><b>RETOUR</b><small>Effectuer un état des lieux</small></button>
+      </div>
+      <section class="panel">
+        <div class="section-head"><h2>Historique</h2><button id="refreshHistory" class="link">Actualiser</button></div>
+        <input id="historySearch" placeholder="Rechercher une machine..." autocomplete="off">
+        <div class="filters">
+          <label>Du<input id="dateFrom" type="date"></label>
+          <label>Au<input id="dateTo" type="date"></label>
+        </div>
+        <div id="historyList" class="history-list"><p class="muted">Chargement de l'historique…</p></div>
+      </section>
+    </section>
+
+    <section id="operationScreen" class="panel hidden">
+      <button id="backHome" class="link">← Retour à l'accueil</button>
+      <span id="operationType" class="eyebrow">NOUVELLE OPÉRATION</span>
+      <h1 id="operationTitle">Départ machine</h1>
+
+      <label>Nom de la machine
+        <input id="machineSearch" list="machineOptions" placeholder="Rechercher ou saisir une machine..." autocomplete="off">
+        <datalist id="machineOptions"></datalist>
+      </label>
+      <div id="departureInfo" class="notice hidden"></div>
+
+      <div class="camera-block">
+        <div class="section-head"><div><h2>Photographies</h2><p class="muted">Prends autant de photos que nécessaire.</p></div><span id="photoCount" class="count">0 photo</span></div>
+        <video id="cameraVideo" autoplay playsinline muted></video>
+        <canvas id="cameraCanvas" class="hidden"></canvas>
+        <div class="camera-actions">
+          <button id="startCamera" class="secondary">Activer la caméra</button>
+          <button id="takePhoto" class="primary" disabled>＋ Prendre une photo</button>
+        </div>
+        <div id="photoPreview" class="photo-grid"></div>
+        <p class="hint">La caméra demande l'autorisation du téléphone. Utilise l'application via une adresse HTTPS.</p>
+      </div>
+
+      <div class="panel inset">
+        <h2>Information supplémentaire ?</h2>
+        <div class="yes-no">
+          <label class="choice"><input type="radio" name="extraInfo" value="no" checked><span>NON</span></label>
+          <label class="choice"><input type="radio" name="extraInfo" value="yes"><span>OUI</span></label>
+        </div>
+        <label id="commentWrap" class="hidden">Commentaire / incident
+          <textarea id="comment" rows="3" placeholder="Décris l'information ou l'incident constaté..."></textarea>
+        </label>
+      </div>
+      <button id="validateOperation" class="primary validate">VALIDER ET ENREGISTRER</button>
+      <p id="operationMessage" class="message"></p>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
