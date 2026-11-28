@@ -1,0 +1,10 @@
+{
+  "name": "LOX'CORSE MACHINE",
+  "short_name": "Lox'Corse",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f3f5f7",
+  "theme_color": "#172d43",
+  "description": "Suivi des départs et retours de machines",
+  "icons": []
+}
