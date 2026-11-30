@@ -114,11 +114,14 @@ Ces éléments ne bloquent pas la préparation du code, mais seront nécessaires
 ## 8. Configuration Discord initiale
 
 - Identifiant du serveur Discord fourni : `1577075206747586591`.
-- Une fonction Supabase `setup-discord-channels` est préparée dans `V2/supabase/functions/setup-discord-channels/index.ts`.
-- Elle vérifie un secret d'installation, détecte les salons texte déjà présents et ne crée que ceux qui manquent : `#départ`, `#retour`, `#incident`.
-- Secrets attendus côté serveur : `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`, `DISCORD_SETUP_SECRET`. Aucun token ne doit être ajouté au dépôt ou communiqué dans le chat.
-- Cette fonction est seulement préparée dans GitHub : elle n'est ni déployée ni exécutée. Elle ne modifie donc pas encore le serveur Discord.
-- Le bot doit avoir le droit Discord `MANAGE_CHANNELS` (Gérer les salons) et être présent sur le serveur.
+- La fonction `setup-discord-channels` a été utilisée depuis Supabase et les trois salons `#départ`, `#retour`, `#incident` sont maintenant créés sur le serveur fourni.
+- La fonction d'installation ne sert qu'à créer les salons ; elle ne publie pas encore les opérations.
+- Les fonctions serveur V2 préparées dans GitHub sont `submit-operation-batch`, `process-discord-jobs` et `discord-interactions`.
+- `submit-operation-batch` vérifie le compte et l'appareil, enregistre un lot idempotent, les opérations et les photos originales dans Supabase, puis place une tâche Discord en attente.
+- `process-discord-jobs` publie un message individuel par opération et crée un fil individuel pour chaque incident ; les tâches en échec restent relançables.
+- `discord-interactions` vérifie les signatures Discord et traite le bouton « Marquer résolu », puis archive le fil incident.
+- Secrets serveur déjà configurés par l'utilisateur : `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`, `DISCORD_SETUP_SECRET`. Les nouvelles fonctions nécessitent également `SUPABASE_SERVICE_ROLE_KEY` et `DISCORD_PUBLIC_KEY` (clé publique de l'application Discord). Aucun secret ne doit être ajouté au dépôt ou communiqué dans le chat.
+- Les fonctions V2 et la migration restent à déployer/exécuter après vérification ; aucune migration SQL V2 n'a été exécutée.
 
 ## 9. Règle de mise en production
 
@@ -126,4 +129,16 @@ La branche `main` et le site V1 restent inchangés pendant tout le développemen
 
 ## 10. État des documents techniques existants
 
-Les brouillons `MIGRATION_V2_DRAFT.sql` et `EDGE_FUNCTION_CONTRACT.md` ont été rédigés avant la décision d'abandonner les PDF et les emails. Ils doivent être mis à jour en conséquence avant toute implémentation ou utilisation. Ils ne doivent pas être exécutés tels quels.
+Les fichiers `MIGRATION_V2_DRAFT.sql` et `EDGE_FUNCTION_CONTRACT.md` ont été actualisés pour supprimer les emails/PDF et préparer la file Discord. La migration reste un brouillon non exécuté : elle doit être relue et approuvée avant toute exécution sur Supabase.
+
+
+## 11. État de préparation des fonctions Discord
+
+- [x] Création des trois salons Discord sur le serveur.
+- [x] Préparer `submit-operation-batch` (authentification, attribution téléphone, sauvegarde des photos et opérations, identifiant de requête idempotent).
+- [x] Préparer `process-discord-jobs` (messages avec pièces jointes, fils incidents et reprise des échecs).
+- [x] Préparer `discord-interactions` (signature Ed25519 et bouton de résolution).
+- [ ] Relire et valider la migration SQL V2 ; aucune exécution sans accord explicite.
+- [ ] Ajouter les secrets serveur manquants et déployer les trois Edge Functions.
+- [ ] Renseigner l'URL d'interactions dans le portail développeur Discord.
+- [ ] Tester départ, retour, incident, résolution et reprise sur des machines de test.
