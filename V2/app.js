@@ -5,7 +5,7 @@
 const $ = id => document.getElementById(id);
 const CONFIG_KEY = "loxcorse_supabase_config";
 const DEVICE_KEY = "loxcorse_v2_device_id";
-let db=null, user=null, profile=null, device=null, machines=[], kind="depart", forms=[], activeIndex=0, stream=null;
+let db=null, user=null, profile=null, device=null, machines=[], kind="depart", forms=[], activeIndex=0, stream=null, pendingRequestId=null;
 
 const screens=["config","login","home","operation"];
 function show(name){screens.forEach(id=>$(id).classList.toggle("hidden",id!==name))}
@@ -94,11 +94,11 @@ $("submitGroup").addEventListener("click",async()=>{
  try{
   // L'Edge Function doit créer le lot, les opérations, les fichiers et les tâches
   // de notification de manière contrôlée et idempotente côté serveur.
-  const payload={type:kind,device_id:device?.id,items:await Promise.all(forms.map(async f=>({machine_name:f.machine.trim(),flag:f.yes,comment:f.yes?f.comment.trim():null,photos:await Promise.all(f.photos.map(p=>blobToBase64(p.blob)))})))};\n  const encodedSize=JSON.stringify(payload).length;if(encodedSize>5_000_000)throw new Error("Groupe trop volumineux. Réduis le nombre de photos puis réessaie.");
+  pendingRequestId ||= crypto.randomUUID();\n  const payload={request_id:pendingRequestId,type:kind,device_id:device?.id,items:await Promise.all(forms.map(async f=>({machine_name:f.machine.trim(),flag:f.yes,comment:f.yes?f.comment.trim():null,photos:await Promise.all(f.photos.map(p=>blobToBase64(p.blob)))})))};\n  const encodedSize=JSON.stringify(payload).length;if(encodedSize>5_000_000)throw new Error("Groupe trop volumineux. Réduis le nombre de photos puis réessaie.");
   const {data,error}=await db.functions.invoke("submit-operation-batch",{body:payload});
   if(error)throw error;
   if(!data?.success)throw new Error(data?.message||"Le serveur n'a pas confirmé l'enregistrement.");
-  forms.forEach(f=>f.photos.forEach(p=>URL.revokeObjectURL(p.url)));stopCamera();notify("Groupe enregistré.");show("home");await loadHistory();
+  forms.forEach(f=>f.photos.forEach(p=>URL.revokeObjectURL(p.url)));pendingRequestId=null;stopCamera();notify("Groupe enregistré.");show("home");await loadHistory();
  }catch(e){$("opMessage").textContent="Enregistrement non confirmé : "+e.message;$("opMessage").textContent+=". Les photos restent dans ce formulaire ; tu peux réessayer."}
  finally{$("submitGroup").disabled=false}
 });
