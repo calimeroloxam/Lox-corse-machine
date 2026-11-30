@@ -36,7 +36,8 @@ Deno.serve(async (req: Request) => {
     if (!departChannel || !retourChannel || !incidentChannel) throw new Error("Un des salons #départ, #retour ou #incident est introuvable.");
 
     const { data: jobs, error: jobsError } = await admin.from("notification_jobs")
-      .select("id,operation_id,status,attempts,discord_message_id,incident_message_id")
+      .select("id,operation_id,status,attempts,discord_message_id,operations!inner(created_by)")
+      .eq("operations.created_by", userData.user.id)
       .in("status", ["pending", "failed"]).order("created_at", { ascending: true }).limit(10);
     if (jobsError) throw jobsError;
 
@@ -45,7 +46,7 @@ Deno.serve(async (req: Request) => {
       const { data: operation, error: opError } = await admin.from("operations")
         .select("id,type,created_at,comment,info_yes,incident,machine_id,created_by,machines(name)")
         .eq("id", job.operation_id).maybeSingle();
-      if (opError || !operation || operation.created_by !== userData.user.id) continue;
+      if (opError || !operation) continue;
 
       const { data: profile } = await admin.from("profiles").select("display_name").eq("user_id", operation.created_by).maybeSingle();
       const { data: photos, error: photosError } = await admin.from("operation_photos")
