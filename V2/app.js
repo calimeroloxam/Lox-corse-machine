@@ -54,7 +54,7 @@ $("retourBtn").addEventListener("click",()=>openGroup("retour"));
 $("back").addEventListener("click",()=>{stopCamera();show("home")});
 $("addMachine").addEventListener("click",()=>{forms.push(newForm());activeIndex=forms.length-1;renderForms();updateCameraTarget()});
 function newForm(){return {machine:"",yes:false,comment:"",photos:[]}}
-function openGroup(type){kind=type;forms=[newForm()];activeIndex=0;$("opEyebrow").textContent=type==="depart"?"NOUVEAU DÉPART":"NOUVEAU RETOUR";$("opTitle").textContent=type==="depart"?"Départ de machines":"Retour de machines";$("addMachine").querySelector("span").textContent=type==="depart"?"Départ machine supplémentaire":"Ajouter un retour (une autre machine)";$("opMessage").textContent="";renderForms();show("operation");stopCamera()}
+function openGroup(type){kind=type;forms=[newForm()];activeIndex=0;$("opEyebrow").textContent=type==="depart"?"NOUVEAU DÉPART":"NOUVEAU RETOUR";$("opTitle").textContent=type==="depart"?"Départ de machines":"Retour de machines";$("addMachine").querySelector("span").textContent=type==="depart"?"Départ machine supplémentaire":"Ajouter un retour (une autre machine)";$("opMessage").textContent="";renderForms();show("operation");stopCamera();startCamera()}
 function renderForms(){
  $("machineForms").innerHTML=forms.map((f,i)=>'<article class="machine-card" data-card="'+i+'"><div class="machine-head"><h2>Machine '+(i+1)+'</h2><div>'+ (i===activeIndex?'<span class="pill">Photos pour cette machine</span>':'<button class="link" data-select="'+i+'">Choisir pour les photos</button>')+'</div></div><label>Numéro / nom de machine<input data-machine="'+i+'" list="machine-list" value="'+escapeHtml(f.machine)+'" placeholder="Saisir le numéro de machine" autocomplete="off"></label><datalist id="machine-list">'+machines.map(m=>'<option value="'+escapeHtml(m.name)+'"></option>').join("")+'</datalist><label>'+(kind==="depart"?"Information supplémentaire ?":"Incident ?")+'</label><div class="yesno"><label><input type="radio" name="yes-'+i+'" data-yes="false" '+(!f.yes?"checked":"")+'><span>NON</span></label><label><input type="radio" name="yes-'+i+'" data-yes="true" '+(f.yes?"checked":"")+'><span>OUI</span></label></div>'+(f.yes?'<label>Commentaire obligatoire<textarea data-comment="'+i+'" placeholder="Décris l’information ou l’incident">'+escapeHtml(f.comment)+'</textarea></label>':'')+'<div class="section-head"><strong class="muted">'+f.photos.length+' photo(s)</strong><button class="link" data-select="'+i+'">Photographier cette machine</button></div><div class="photo-row">'+f.photos.map((p,j)=>'<div class="photo"><img src="'+p.url+'" alt="Photo '+(j+1)+'"><button data-remove="'+i+':'+j+'" aria-label="Supprimer la photo">×</button></div>').join("")+'</div>'+(forms.length>1?'<button class="remove" data-delete="'+i+'">Supprimer cette machine</button>':'')+'</article>').join("");
  $("machineForms").querySelectorAll("[data-machine]").forEach(el=>el.addEventListener("input",()=>forms[+el.dataset.machine].machine=el.value));
@@ -72,7 +72,7 @@ $("cameraStart").addEventListener("click",async()=>{
 $("capture").addEventListener("click",()=>{
  const video=$("video");if(!video.videoWidth){notify("Attends que la caméra soit prête.");return}
  const canvas=document.createElement("canvas"),scale=Math.min(1,1440/video.videoWidth);canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);canvas.getContext("2d").drawImage(video,0,0,canvas.width,canvas.height);
- canvas.toBlob(blob=>{if(!blob)return;forms[activeIndex].photos.push({blob,url:URL.createObjectURL(blob)});renderForms();updateCameraTarget()},"image/jpeg",.72);
+ canvas.toBlob(blob=>{if(!blob)return;forms[activeIndex].photos.push({blob,url:URL.createObjectURL(blob)});renderForms();updateCameraTarget()},"image/jpeg",.62);
 });
 function validateGroup(){
  if(!forms.length)return "Ajoute au moins une machine.";
@@ -94,7 +94,7 @@ $("submitGroup").addEventListener("click",async()=>{
  try{
   // L'Edge Function doit créer le lot, les opérations, les fichiers et les tâches
   // de notification de manière contrôlée et idempotente côté serveur.
-  const payload={type:kind,device_id:device?.id,items:await Promise.all(forms.map(async f=>({machine_name:f.machine.trim(),flag:f.yes,comment:f.yes?f.comment.trim():null,photos:await Promise.all(f.photos.map(p=>blobToBase64(p.blob)))})))};
+  const payload={type:kind,device_id:device?.id,items:await Promise.all(forms.map(async f=>({machine_name:f.machine.trim(),flag:f.yes,comment:f.yes?f.comment.trim():null,photos:await Promise.all(f.photos.map(p=>blobToBase64(p.blob)))})))};\n  const encodedSize=JSON.stringify(payload).length;if(encodedSize>5_000_000)throw new Error("Groupe trop volumineux. Réduis le nombre de photos puis réessaie.");
   const {data,error}=await db.functions.invoke("submit-operation-batch",{body:payload});
   if(error)throw error;
   if(!data?.success)throw new Error(data?.message||"Le serveur n'a pas confirmé l'enregistrement.");
