@@ -1,6 +1,15 @@
 # Configuration des Edge Functions LOX'CORSE MACHINE V2.
-# Cette fonction d'installation est protégée par DISCORD_SETUP_SECRET
-# vérifié dans son code. L'authentification JWT Supabase est désactivée
-# uniquement pour permettre l'appel ponctuel depuis le tableau de bord.
+# La fonction setup est protégée par son secret dédié et n'est utilisée qu'une fois.
 [functions.setup-discord-channels]
+verify_jwt = false
+
+# Ces fonctions exigent une session Supabase valide.
+[functions.submit-operation-batch]
+verify_jwt = true
+
+[functions.process-discord-jobs]
+verify_jwt = true
+
+# Discord signe les requêtes entrantes ; la fonction vérifie la signature Ed25519.
+[functions.discord-interactions]
 verify_jwt = false
