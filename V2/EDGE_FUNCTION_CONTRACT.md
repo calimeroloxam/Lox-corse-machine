@@ -1,38 +1,42 @@
-# Contrat serveur V2 — Edge Function submit-operation-batch
+# Contrat serveur V2 — enregistrement groupé et publication Discord
 
-Cette fonction est appelée par `V2/app.js`. Elle n'existe pas encore : tant qu'elle n'est pas déployée et testée, le bouton de validation ne peut pas confirmer un enregistrement.
+## État
+Le frontend appelle `submit-operation-batch`. La fonction est en cours de préparation dans cette branche. Aucune migration SQL n'a été exécutée et aucune Edge Function V2 n'est déployée par ce dépôt.
 
-## Entrée attendue
-
+## Entrée
 ```json
 {
+  "request_id": "UUID stable conservé lors des nouvelles tentatives",
   "type": "depart | retour",
   "device_id": "UUID de l'appareil attribué",
   "items": [
     {
-      "machine_name": "N° machine",
+      "machine_name": "nom exact existant dans public.machines",
       "flag": true,
-      "comment": "Description si flag=true, sinon null",
+      "comment": "texte obligatoire si flag=true, sinon null",
       "photos": ["base64 JPEG sans préfixe data URL"]
     }
   ]
 }
 ```
 
-## Contrôles obligatoires côté serveur
+## Enregistrement
+- Vérifier le JWT avec Supabase Auth.
+- Vérifier le profil et l'appareil actif attribué à l'utilisateur.
+- Résoudre chaque machine par son nom exact dans la table V1 `machines`.
+- Pour un retour, lier uniquement le dernier départ encore ouvert de cette même machine via `linked_departure_id`.
+- Créer un lot idempotent, une opération par machine, les photos originales dans le bucket privé `machine-photos`, les lignes `operation_photos`, les tickets d'incident et une tâche Discord par opération.
+- Une erreur de traitement déclenche une compensation des lignes et fichiers déjà créés. Une clé `request_id` stable évite de créer un second lot lors d'une nouvelle tentative.
+- La réponse `success:true` confirme l'enregistrement Supabase, pas la publication Discord.
 
-1. Vérifier le JWT Supabase et retrouver le profil connecté.
-2. Vérifier que le téléphone transmis est actif et attribué à ce même utilisateur.
-3. Vérifier type, nombre de machines, taille et type MIME de chaque photo, commentaire si indicateur vrai, et absence de doublons dans le groupe.
-4. Créer un identifiant de groupe et une opération par machine.
-5. Pour chaque retour, retrouver le départ ouvert de la même machine uniquement ; ne jamais lier une autre machine.
-6. Stocker les photos dans le bucket privé `machine-photos` et leurs métadonnées dans `operation_photos`.
-7. Générer et archiver un PDF individuel par opération dans `operation-pdfs`.
-8. Créer une tâche email par opération. Pour un retour avec incident, créer aussi une tâche Discord individuelle.
-9. Utiliser une transaction SQL pour les écritures relationnelles et une stratégie de compensation/nettoyage des objets Storage si un upload échoue.
-10. Rendre la fonction idempotente : une nouvelle tentative avec le même identifiant de requête ne doit pas créer de doublons.
-11. Ne renvoyer `success:true` qu'après confirmation de l'enregistrement complet. Les notifications peuvent rester en attente dans une file ; leur échec ne doit pas annuler l'opération enregistrée.
+## Publication Discord
+Les tâches Discord sont séparées de l'enregistrement. Elles peuvent rester en attente ou échouer temporairement sans perdre les opérations. Le traitement doit être relançable et idempotent ; les identifiants de messages Discord sont enregistrés pour éviter les doublons.
 
-## Point de sécurité
+## Discord
+- `#départ` : un message par machine et par départ, avec opérateur, date/heure et photos.
+- `#retour` : un message par machine et par retour.
+- `#incident` : un message et un fil public individuel par machine incidente, avec bouton « Marquer résolu » ; le fil est archivé après résolution.
+- Les photos envoyées à Discord sont des copies JPEG compressées ; les originaux Supabase restent conservés.
 
-La clé `service_role` est uniquement dans les secrets de la fonction serveur. Elle ne doit jamais être envoyée au navigateur ni enregistrée dans le dépôt GitHub. Les tâches email et Discord sont exécutées séparément avec journalisation et reprise.
+## Secrets serveur
+`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`. Le traitement des interactions nécessitera également la clé publique Discord `DISCORD_PUBLIC_KEY`. Aucun secret ne doit être placé dans le frontend ou le dépôt.
