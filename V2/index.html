@@ -34,12 +34,19 @@
     </section>
     <section id="home" class="hidden">
       <div class="welcome"><span class="eyebrow">ESPACE OPÉRATEUR</span><h1>Que souhaitez-vous faire ?</h1><p id="operatorName" class="muted"></p></div>
+      <button id="adminBtn" class="secondary hidden">Gestion des téléphones</button>
       <div class="home-actions">
         <button id="departBtn" class="action depart"><span>↗</span><b>DÉPART</b><small>Déclarer une ou plusieurs machines</small></button>
         <button id="retourBtn" class="action retour"><span>↙</span><b>RETOUR</b><small>Déclarer un ou plusieurs retours</small></button>
       </div>
       <section class="panel"><div class="section-head"><h2>Historique récent</h2><button id="refresh" class="link">Actualiser</button></div><div id="history" class="history"><p class="muted">Chargement…</p></div></section>
       <button id="logout" class="link logout">Déconnexion</button>
+    </section>
+    <section id="admin" class="hidden">
+      <button id="adminBack" class="link">← Accueil</button>
+      <div class="welcome"><span class="eyebrow">RESPONSABLE</span><h1>Gestion des téléphones</h1><p class="muted">Identifiant à récupérer sur chaque téléphone avant attribution.</p></div>
+      <section class="panel"><h2>Attribuer un téléphone</h2><label>Identifiant du téléphone<input id="installId" placeholder="UUID du téléphone"></label><label>Collaborateur<select id="deviceUser"><option value="">Choisir un collaborateur</option></select></label><label>Nom du téléphone<input id="deviceLabel" placeholder="Téléphone atelier"></label><button id="assignDevice" class="primary">Enregistrer l’attribution</button><p id="adminMessage" class="error"></p></section>
+      <section class="panel"><h2>Téléphones enregistrés</h2><div id="deviceList" class="history"></div></section>
     </section>
     <section id="operation" class="hidden">
       <button id="back" class="link">← Accueil</button>
