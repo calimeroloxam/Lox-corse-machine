@@ -43,6 +43,7 @@ Deno.serve(async (req: Request) => {
 
     const results = [];
     for (const job of jobs || []) {
+      try {
       const { data: operation, error: opError } = await admin.from("operations")
         .select("id,type,created_at,comment,info_yes,incident,machine_id,created_by,machines(name)")
         .eq("id", job.operation_id).maybeSingle();
@@ -118,6 +119,10 @@ Deno.serve(async (req: Request) => {
 
       await admin.from("notification_jobs").update({ status: "sent", sent_at: new Date().toISOString(), last_error: null }).eq("id", job.id);
       results.push({ operation_id: operation.id, status: "sent" });
+      } catch (jobError) {
+        await failJob(admin, job.id, job.attempts, jobError instanceof Error ? jobError.message : "Erreur inconnue.");
+        results.push({ operation_id: job.operation_id, status: "failed" });
+      }
     }
     return json({ success: true, processed: results.length, results });
   } catch (error) {
