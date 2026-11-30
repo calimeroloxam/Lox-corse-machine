@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#172d43">
+  <meta name="description" content="LOX'CORSE MACHINE — suivi des départs et retours">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <title>LOX'CORSE MACHINE — V2</title>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">LC</div>
+    <div><strong>LOX'CORSE MACHINE</strong><small>Suivi des machines · V2</small></div>
+    <span class="version">V2 · PRÉPARATION</span>
+  </header>
+  <main>
+    <section id="config" class="panel hidden">
+      <h1>Connexion à Supabase</h1>
+      <p>Renseigne l'URL et la clé publique du projet Supabase. La clé reste enregistrée sur cet appareil.</p>
+      <label>URL du projet<input id="sbUrl" type="url" placeholder="https://xxxx.supabase.co"></label>
+      <label>Clé publique<input id="sbKey" type="password" autocomplete="off" placeholder="Clé anon / publishable"></label>
+      <button id="saveConfig" class="primary">Enregistrer</button>
+      <p class="hint">Ne saisis jamais une clé service_role ici.</p>
+    </section>
+    <section id="login" class="panel hidden">
+      <h1>Connexion</h1>
+      <label>Adresse e-mail<input id="email" type="email" autocomplete="username"></label>
+      <label>Mot de passe<input id="password" type="password" autocomplete="current-password"></label>
+      <button id="loginBtn" class="primary">Se connecter</button>
+      <p id="loginError" class="error"></p>
+    </section>
+    <section id="home" class="hidden">
+      <div class="welcome"><span class="eyebrow">ESPACE OPÉRATEUR</span><h1>Que souhaitez-vous faire ?</h1><p id="operatorName" class="muted"></p></div>
+      <div class="home-actions">
+        <button id="departBtn" class="action depart"><span>↗</span><b>DÉPART</b><small>Déclarer une ou plusieurs machines</small></button>
+        <button id="retourBtn" class="action retour"><span>↙</span><b>RETOUR</b><small>Déclarer un ou plusieurs retours</small></button>
+      </div>
+      <section class="panel"><div class="section-head"><h2>Historique récent</h2><button id="refresh" class="link">Actualiser</button></div><div id="history" class="history"><p class="muted">Chargement…</p></div></section>
+      <button id="logout" class="link logout">Déconnexion</button>
+    </section>
+    <section id="operation" class="hidden">
+      <button id="back" class="link">← Accueil</button>
+      <div class="welcome"><span id="opEyebrow" class="eyebrow">NOUVELLE OPÉRATION</span><h1 id="opTitle">Départ</h1><p class="muted">Chaque machine possède ses propres photos et informations. Une seule validation enregistre le groupe.</p></div>
+      <div id="machineForms"></div>
+      <button id="addMachine" class="secondary add">＋ <span>Départ machine supplémentaire</span></button>
+      <section class="camera panel">
+        <div class="section-head"><div><h2>Caméra</h2><p class="muted">Sélectionne d'abord la machine à photographier.</p></div><span id="cameraTarget" class="pill">Machine 1</span></div>
+        <video id="video" autoplay playsinline muted></video>
+        <div class="camera-actions"><button id="cameraStart" class="secondary">Activer la caméra</button><button id="capture" class="primary" disabled>Prendre une photo</button></div>
+        <p class="hint">Le navigateur peut demander l'autorisation caméra. L'accès fonctionne sur une adresse HTTPS.</p>
+      </section>
+      <button id="submitGroup" class="primary validate">VALIDER LE GROUPE</button>
+      <p id="opMessage" class="error" role="status"></p>
+    </section>
+  </main>
+  <div id="toast" class="toast hidden" role="status"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
