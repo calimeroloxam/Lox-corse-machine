@@ -98,7 +98,9 @@ $("submitGroup").addEventListener("click",async()=>{
   const {data,error}=await db.functions.invoke("submit-operation-batch",{body:payload});
   if(error)throw error;
   if(!data?.success)throw new Error(data?.message||"Le serveur n'a pas confirmé l'enregistrement.");
-  forms.forEach(f=>f.photos.forEach(p=>URL.revokeObjectURL(p.url)));pendingRequestId=null;stopCamera();notify("Groupe enregistré.");show("home");await loadHistory();
+  let discordPublished=false;
+  try{const sent=await db.functions.invoke("process-discord-jobs",{body:{}});discordPublished=!sent.error&&sent.data?.success===true;}catch(_e){}
+  forms.forEach(f=>f.photos.forEach(p=>URL.revokeObjectURL(p.url)));pendingRequestId=null;stopCamera();notify(discordPublished?"Groupe enregistré et publié sur Discord.":"Groupe enregistré dans Supabase ; publication Discord en attente.");show("home");await loadHistory();
  }catch(e){$("opMessage").textContent="Enregistrement non confirmé : "+e.message;$("opMessage").textContent+=". Les photos restent dans ce formulaire ; tu peux réessayer."}
  finally{$("submitGroup").disabled=false}
 });
