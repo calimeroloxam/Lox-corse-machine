@@ -58,6 +58,7 @@ create table if not exists public.notification_jobs (
   channel text not null check (channel = 'discord'),
   status text not null default 'pending' check (status in ('pending','processing','sent','failed')),
   attempts integer not null default 0,
+  discord_message_id text,
   last_error text,
   sent_at timestamptz,
   created_at timestamptz not null default now(),
