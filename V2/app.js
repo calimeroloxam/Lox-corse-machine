@@ -41,6 +41,7 @@ async function enterHome(){
  if(me)throw new Error(me.message);
  machines=m||[];
  show("home");await loadHistory();
+ db.functions.invoke("process-discord-jobs",{body:{}}).catch(()=>{});
 }
 $("refresh").addEventListener("click",loadHistory);
 async function loadHistory(){
