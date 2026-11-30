@@ -1,0 +1,107 @@
+/* LOX'CORSE MACHINE V2 — interface multi-machines.
+   Les écritures passent par l'Edge Function submit-operation-batch :
+   aucun enregistrement partiel ne doit être effectué directement depuis le navigateur.
+*/
+const $ = id => document.getElementById(id);
+const CONFIG_KEY = "loxcorse_supabase_config";
+const DEVICE_KEY = "loxcorse_v2_device_id";
+let db=null, user=null, profile=null, device=null, machines=[], kind="depart", forms=[], activeIndex=0, stream=null;
+
+const screens=["config","login","home","operation"];
+function show(name){screens.forEach(id=>$(id).classList.toggle("hidden",id!==name))}
+function notify(message){$("toast").textContent=message;$("toast").classList.remove("hidden");setTimeout(()=>$("toast").classList.add("hidden"),3200)}
+function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function getDeviceId(){let id=localStorage.getItem(DEVICE_KEY);if(!id){id=crypto.randomUUID();localStorage.setItem(DEVICE_KEY,id)}return id}
+function config(){try{return JSON.parse(localStorage.getItem(CONFIG_KEY)||"null")}catch{return null}}
+function stopCamera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$("video").srcObject=null;$("capture").disabled=true}
+async function boot(){
+ const cfg=config();
+ if(!cfg){show("config");return}
+ if(!window.supabase){show("config");notify("La bibliothèque Supabase n'a pas chargé.");return}
+ db=window.supabase.createClient(cfg.url,cfg.key);
+ const {data:{session}}=await db.auth.getSession();
+ if(!session){show("login");return}
+ user=session.user;
+ await enterHome();
+}
+$("saveConfig").addEventListener("click",()=>{const url=$("sbUrl").value.trim(),key=$("sbKey").value.trim();if(!url.startsWith("https://")||!key){notify("Vérifie l'URL et la clé publique.");return}localStorage.setItem(CONFIG_KEY,JSON.stringify({url,key}));location.reload()});
+$("loginBtn").addEventListener("click",async()=>{const {data,error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){$("loginError").textContent=error.message;return}user=data.user;await enterHome()});
+$("logout").addEventListener("click",async()=>{stopCamera();await db.auth.signOut();user=null;show("login")});
+async function enterHome(){
+ const {data:p,error:pe}=await db.from("profiles").select("user_id,display_name,role").eq("user_id",user.id).maybeSingle();
+ if(pe)throw new Error("Lecture du profil impossible : "+pe.message);
+ if(!p){show("home");$("operatorName").textContent="Profil V2 non configuré. Le responsable doit créer votre profil avant utilisation.";return}
+ profile=p;
+ const {data:d,error:de}=await db.from("devices").select("id,active,label").eq("installation_id",getDeviceId()).eq("assigned_user_id",user.id).maybeSingle();
+ if(de)throw new Error("Vérification du téléphone impossible : "+de.message);
+ if(!d||!d.active){show("home");$("operatorName").textContent="Ce téléphone n'est pas attribué à votre compte ou a été désactivé. Contactez le responsable.";return}
+ device=d;
+ $("operatorName").textContent="Connecté : "+profile.display_name;
+ const {data:m,error:me}=await db.from("machines").select("id,name").order("name");
+ if(me)throw new Error(me.message);
+ machines=m||[];
+ show("home");await loadHistory();
+}
+$("refresh").addEventListener("click",loadHistory);
+async function loadHistory(){
+ if(!db||!user)return;
+ const {data,error}=await db.from("operations").select("id,type,created_at,comment,incident,machines(name)").order("created_at",{ascending:false}).limit(25);
+ if(error){$("history").innerHTML='<p class="muted">Historique indisponible.</p>';return}
+ $("history").innerHTML=(data||[]).length?(data||[]).map(o=>'<article class="history-item"><strong>'+escapeHtml(o.machines?.name||"Machine")+' · '+(o.type==="depart"?"DÉPART":"RETOUR")+'</strong><p>'+new Date(o.created_at).toLocaleString("fr-FR")+(o.incident?" · INCIDENT":"")+'</p></article>').join(""):'<p class="muted">Aucune opération enregistrée.</p>';
+}
+$("departBtn").addEventListener("click",()=>openGroup("depart"));
+$("retourBtn").addEventListener("click",()=>openGroup("retour"));
+$("back").addEventListener("click",()=>{stopCamera();show("home")});
+$("addMachine").addEventListener("click",()=>{forms.push(newForm());activeIndex=forms.length-1;renderForms();updateCameraTarget()});
+function newForm(){return {machine:"",yes:false,comment:"",photos:[]}}
+function openGroup(type){kind=type;forms=[newForm()];activeIndex=0;$("opEyebrow").textContent=type==="depart"?"NOUVEAU DÉPART":"NOUVEAU RETOUR";$("opTitle").textContent=type==="depart"?"Départ de machines":"Retour de machines";$("addMachine").querySelector("span").textContent=type==="depart"?"Départ machine supplémentaire":"Ajouter un retour (une autre machine)";$("opMessage").textContent="";renderForms();show("operation");stopCamera()}
+function renderForms(){
+ $("machineForms").innerHTML=forms.map((f,i)=>'<article class="machine-card" data-card="'+i+'"><div class="machine-head"><h2>Machine '+(i+1)+'</h2><div>'+ (i===activeIndex?'<span class="pill">Photos pour cette machine</span>':'<button class="link" data-select="'+i+'">Choisir pour les photos</button>')+'</div></div><label>Numéro / nom de machine<input data-machine="'+i+'" list="machine-list" value="'+escapeHtml(f.machine)+'" placeholder="Saisir le numéro de machine" autocomplete="off"></label><datalist id="machine-list">'+machines.map(m=>'<option value="'+escapeHtml(m.name)+'"></option>').join("")+'</datalist><label>'+(kind==="depart"?"Information supplémentaire ?":"Incident ?")+'</label><div class="yesno"><label><input type="radio" name="yes-'+i+'" data-yes="false" '+(!f.yes?"checked":"")+'><span>NON</span></label><label><input type="radio" name="yes-'+i+'" data-yes="true" '+(f.yes?"checked":"")+'><span>OUI</span></label></div>'+(f.yes?'<label>Commentaire obligatoire<textarea data-comment="'+i+'" placeholder="Décris l’information ou l’incident">'+escapeHtml(f.comment)+'</textarea></label>':'')+'<div class="section-head"><strong class="muted">'+f.photos.length+' photo(s)</strong><button class="link" data-select="'+i+'">Photographier cette machine</button></div><div class="photo-row">'+f.photos.map((p,j)=>'<div class="photo"><img src="'+p.url+'" alt="Photo '+(j+1)+'"><button data-remove="'+i+':'+j+'" aria-label="Supprimer la photo">×</button></div>').join("")+'</div>'+(forms.length>1?'<button class="remove" data-delete="'+i+'">Supprimer cette machine</button>':'')+'</article>').join("");
+ $("machineForms").querySelectorAll("[data-machine]").forEach(el=>el.addEventListener("input",()=>forms[+el.dataset.machine].machine=el.value));
+ $("machineForms").querySelectorAll("[data-yes]").forEach(el=>el.addEventListener("change",()=>{const i=+el.closest("[data-card]").dataset.card;forms[i].yes=el.dataset.yes==="true";renderForms()}));
+ $("machineForms").querySelectorAll("[data-comment]").forEach(el=>el.addEventListener("input",()=>forms[+el.dataset.comment].comment=el.value));
+ $("machineForms").querySelectorAll("[data-select]").forEach(el=>el.addEventListener("click",()=>{activeIndex=+el.dataset.select;renderForms();updateCameraTarget()}));
+ $("machineForms").querySelectorAll("[data-delete]").forEach(el=>el.addEventListener("click",()=>{const i=+el.dataset.delete;forms[i].photos.forEach(p=>URL.revokeObjectURL(p.url));forms.splice(i,1);activeIndex=Math.max(0,Math.min(activeIndex,forms.length-1));renderForms();updateCameraTarget()}));
+ $("machineForms").querySelectorAll("[data-remove]").forEach(el=>el.addEventListener("click",()=>{const [i,j]=el.dataset.remove.split(":").map(Number);URL.revokeObjectURL(forms[i].photos[j].url);forms[i].photos.splice(j,1);renderForms()}));
+}
+function updateCameraTarget(){$("cameraTarget").textContent="Machine "+(activeIndex+1)}
+$("cameraStart").addEventListener("click",async()=>{
+ try{if(!navigator.mediaDevices?.getUserMedia)throw new Error("Caméra non disponible. Utilise une adresse HTTPS.");stopCamera();stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});$("video").srcObject=stream;await $("video").play();$("capture").disabled=false;$("cameraStart").textContent="Caméra activée"}
+ catch(e){notify("Caméra : "+e.message)}
+});
+$("capture").addEventListener("click",()=>{
+ const video=$("video");if(!video.videoWidth){notify("Attends que la caméra soit prête.");return}
+ const canvas=document.createElement("canvas"),scale=Math.min(1,1440/video.videoWidth);canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);canvas.getContext("2d").drawImage(video,0,0,canvas.width,canvas.height);
+ canvas.toBlob(blob=>{if(!blob)return;forms[activeIndex].photos.push({blob,url:URL.createObjectURL(blob)});renderForms();updateCameraTarget()},"image/jpeg",.72);
+});
+function validateGroup(){
+ if(!forms.length)return "Ajoute au moins une machine.";
+ const names=new Set();
+ for(let i=0;i<forms.length;i++){
+  const f=forms[i],name=f.machine.trim();
+  if(!name)return "Renseigne le numéro de la machine "+(i+1)+".";
+  const key=name.toLocaleLowerCase("fr");
+  if(names.has(key))return "La machine "+name+" est présente deux fois dans le groupe.";
+  names.add(key);
+  if(!f.photos.length)return "Ajoute au moins une photo pour la machine "+name+".";
+  if(f.yes&&!f.comment.trim())return "Le commentaire est obligatoire pour "+name+".";
+ }
+ return "";
+}
+$("submitGroup").addEventListener("click",async()=>{
+ const issue=validateGroup();if(issue){$("opMessage").textContent=issue;return}
+ $("opMessage").textContent="Envoi sécurisé du groupe…";$("submitGroup").disabled=true;
+ try{
+  // L'Edge Function doit créer le lot, les opérations, les fichiers et les tâches
+  // de notification de manière contrôlée et idempotente côté serveur.
+  const payload={type:kind,device_id:device?.id,items:await Promise.all(forms.map(async f=>({machine_name:f.machine.trim(),flag:f.yes,comment:f.yes?f.comment.trim():null,photos:await Promise.all(f.photos.map(p=>blobToBase64(p.blob)))})))};
+  const {data,error}=await db.functions.invoke("submit-operation-batch",{body:payload});
+  if(error)throw error;
+  if(!data?.success)throw new Error(data?.message||"Le serveur n'a pas confirmé l'enregistrement.");
+  forms.forEach(f=>f.photos.forEach(p=>URL.revokeObjectURL(p.url)));stopCamera();notify("Groupe enregistré.");show("home");await loadHistory();
+ }catch(e){$("opMessage").textContent="Enregistrement non confirmé : "+e.message;$("opMessage").textContent+=". Les photos restent dans ce formulaire ; tu peux réessayer."}
+ finally{$("submitGroup").disabled=false}
+});
+function blobToBase64(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]);reader.onerror=reject;reader.readAsDataURL(blob)})}
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+boot().catch(e=>{console.error(e);show("login");$("loginError").textContent=e.message});
