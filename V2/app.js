@@ -110,3 +110,33 @@ $("submitGroup").addEventListener("click",async()=>{
 function blobToBase64(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]);reader.onerror=reject;reader.readAsDataURL(blob)})}
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 boot().catch(e=>{console.error(e);show("login");$("loginError").textContent=e.message});
+
+
+async function openAdmin(){
+ if(profile.role!=="admin"){notify("Accès réservé au responsable.");return;}
+ show("admin");
+ const {data:people,error}=await db.from("profiles").select("user_id,display_name,role").order("display_name");
+ if(error){$("adminMessage").textContent=error.message;return;}
+ const select=$("deviceUser");select.innerHTML="";
+ const empty=document.createElement("option");empty.value="";empty.textContent="Choisir un collaborateur";select.append(empty);
+ (people||[]).forEach(p=>{const o=document.createElement("option");o.value=p.user_id;o.textContent=p.display_name+" ("+p.role+")";select.append(o);});
+ await refreshDevices();
+}
+async function refreshDevices(){
+ const {data,error}=await db.from("devices").select("id,installation_id,assigned_user_id,label,active").order("created_at",{ascending:false});
+ if(error){$("deviceList").textContent=error.message;return;}
+ const {data:people}=await db.from("profiles").select("user_id,display_name");const names={};(people||[]).forEach(p=>names[p.user_id]=p.display_name);
+ const list=$("deviceList");list.innerHTML="";
+ (data||[]).forEach(d=>{const card=document.createElement("article");card.className="history-item";const title=document.createElement("strong");title.textContent=d.label||"Téléphone";card.append(title);const owner=document.createElement("p");owner.textContent=names[d.assigned_user_id]||"Non attribué";card.append(owner);const ident=document.createElement("p");ident.textContent=d.installation_id;card.append(ident);const state=document.createElement("p");state.textContent=d.active?"Actif":"Désactivé";card.append(state);const btn=document.createElement("button");btn.className="secondary";btn.textContent=d.active?"Désactiver":"Réactiver";btn.addEventListener("click",async()=>{const {error}=await db.from("devices").update({active:!d.active,deactivated_at:d.active?new Date().toISOString():null}).eq("id",d.id);if(error){notify(error.message);return;}await refreshDevices();});card.append(btn);list.append(card);});
+ if(!data||!data.length)list.textContent="Aucun téléphone enregistré.";
+}
+$("adminBtn").addEventListener("click",openAdmin);
+$("adminBack").addEventListener("click",()=>show("home"));
+$("assignDevice").addEventListener("click",async()=>{
+ if(profile.role!=="admin")return;
+ const installation_id=$("installId").value.trim();const assigned_user_id=$("deviceUser").value;const label=$("deviceLabel").value.trim()||null;
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(installation_id)||!assigned_user_id){$("adminMessage").textContent="Identifiant ou collaborateur invalide.";return;}
+ const {error}=await db.from("devices").upsert({installation_id,assigned_user_id,label,active:true,assigned_at:new Date().toISOString(),deactivated_at:null},{onConflict:"installation_id"});
+ if(error){$("adminMessage").textContent=error.message;return;}
+ $("adminMessage").textContent="Téléphone attribué.";$("installId").value="";$("deviceLabel").value="";await refreshDevices();
+});
