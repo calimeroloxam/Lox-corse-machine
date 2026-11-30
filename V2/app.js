@@ -95,7 +95,9 @@ $("submitGroup").addEventListener("click",async()=>{
  try{
   // L'Edge Function doit créer le lot, les opérations, les fichiers et les tâches
   // de notification de manière contrôlée et idempotente côté serveur.
-  pendingRequestId ||= crypto.randomUUID();\n  const payload={request_id:pendingRequestId,type:kind,device_id:device?.id,items:await Promise.all(forms.map(async f=>({machine_name:f.machine.trim(),flag:f.yes,comment:f.yes?f.comment.trim():null,photos:await Promise.all(f.photos.map(p=>blobToBase64(p.blob)))})))};\n  const encodedSize=JSON.stringify(payload).length;if(encodedSize>5_000_000)throw new Error("Groupe trop volumineux. Réduis le nombre de photos puis réessaie.");
+  pendingRequestId ||= crypto.randomUUID();
+  const payload={request_id:pendingRequestId,type:kind,device_id:device?.id,items:await Promise.all(forms.map(async f=>({machine_name:f.machine.trim(),flag:f.yes,comment:f.yes?f.comment.trim():null,photos:await Promise.all(f.photos.map(p=>blobToBase64(p.blob)))})))};
+  const encodedSize=JSON.stringify(payload).length;if(encodedSize>5_000_000)throw new Error("Groupe trop volumineux. Réduis le nombre de photos puis réessaie.");
   const {data,error}=await db.functions.invoke("submit-operation-batch",{body:payload});
   if(error)throw error;
   if(!data?.success)throw new Error(data?.message||"Le serveur n'a pas confirmé l'enregistrement.");
