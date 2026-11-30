@@ -140,3 +140,13 @@ $("assignDevice").addEventListener("click",async()=>{
  if(error){$("adminMessage").textContent=error.message;return;}
  $("adminMessage").textContent="Téléphone attribué.";$("installId").value="";$("deviceLabel").value="";await refreshDevices();
 });
+
+$("addProfile").addEventListener("click",async()=>{
+ if(profile.role!=="admin")return;
+ const user_id=$("profileUid").value.trim();const display_name=$("profileName").value.trim();
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(user_id)||!display_name){$("profileMessage").textContent="Identifiant ou nom invalide.";return;}
+ const {error}=await db.from("profiles").upsert({user_id,display_name,role:"collaborateur"},{onConflict:"user_id"});
+ if(error){$("profileMessage").textContent=error.message;return;}
+ $("profileMessage").textContent="Profil collaborateur créé."; $("profileUid").value="";$("profileName").value="";
+ await openAdmin();
+});
