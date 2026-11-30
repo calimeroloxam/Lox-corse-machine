@@ -7,7 +7,7 @@ const CONFIG_KEY = "loxcorse_supabase_config";
 const DEVICE_KEY = "loxcorse_v2_device_id";
 let db=null, user=null, profile=null, device=null, machines=[], kind="depart", forms=[], activeIndex=0, stream=null, pendingRequestId=null;
 
-const screens=["config","login","home","operation"];
+const screens=["config","login","home","admin","operation"];
 function show(name){screens.forEach(id=>$(id).classList.toggle("hidden",id!==name))}
 function notify(message){$("toast").textContent=message;$("toast").classList.remove("hidden");setTimeout(()=>$("toast").classList.add("hidden"),3200)}
 function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -36,7 +36,7 @@ async function enterHome(){
  if(de)throw new Error("Vérification du téléphone impossible : "+de.message);
  if(!d||!d.active){show("home");$("operatorName").textContent="Ce téléphone n'est pas attribué à votre compte ou a été désactivé. Contactez le responsable.";return}
  device=d;
- $("operatorName").textContent="Connecté : "+profile.display_name;
+ $("operatorName").textContent="Connecté : "+profile.display_name; $("adminBtn").classList.toggle("hidden",profile.role!=="admin");
  const {data:m,error:me}=await db.from("machines").select("id,name").order("name");
  if(me)throw new Error(me.message);
  machines=m||[];
