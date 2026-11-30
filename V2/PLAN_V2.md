@@ -111,10 +111,19 @@ Ces éléments ne bloquent pas la préparation du code, mais seront nécessaires
 - Nom et prénom du responsable admin, puis liste des collaborateurs et appareils à attribuer.
 - Icône/logo final de l'application.
 
-## 8. Règle de mise en production
+## 8. Configuration Discord initiale
+
+- Identifiant du serveur Discord fourni : `1577075206747586591`.
+- Une fonction Supabase `setup-discord-channels` est préparée dans `V2/supabase/functions/setup-discord-channels/index.ts`.
+- Elle vérifie un secret d'installation, détecte les salons texte déjà présents et ne crée que ceux qui manquent : `#départ`, `#retour`, `#incident`.
+- Secrets attendus côté serveur : `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`, `DISCORD_SETUP_SECRET`. Aucun token ne doit être ajouté au dépôt ou communiqué dans le chat.
+- Cette fonction est seulement préparée dans GitHub : elle n'est ni déployée ni exécutée. Elle ne modifie donc pas encore le serveur Discord.
+- Le bot doit avoir le droit Discord `MANAGE_CHANNELS` (Gérer les salons) et être présent sur le serveur.
+
+## 9. Règle de mise en production
 
 La branche `main` et le site V1 restent inchangés pendant tout le développement. Aucun script SQL ne sera exécuté sur Supabase et aucune modification ne sera publiée sur le site V1 sans validation explicite. La mise en production se fera uniquement après tests et accord.
 
-## 9. État des documents techniques existants
+## 10. État des documents techniques existants
 
 Les brouillons `MIGRATION_V2_DRAFT.sql` et `EDGE_FUNCTION_CONTRACT.md` ont été rédigés avant la décision d'abandonner les PDF et les emails. Ils doivent être mis à jour en conséquence avant toute implémentation ou utilisation. Ils ne doivent pas être exécutés tels quels.
