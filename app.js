@@ -37,7 +37,22 @@ $("saveConfig").addEventListener("click",async()=>{
  }catch(error){status.textContent="Erreur : "+(error&&error.message?error.message:"initialisation impossible");}
 });
 
-$("loginBtn").addEventListener("click",async()=>{const {data,error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){$("loginError").textContent=error.message;return}user=data.user;await enterHome()});
+$("loginBtn").addEventListener("click",async()=>{
+ const button=$("loginBtn"),message=$("loginError"),email=$("email").value.trim(),password=$("password").value;
+ message.textContent="";
+ if(!db){message.textContent="Connexion Supabase non initialisée. Recharge la page.";return;}
+ if(!email||!password){message.textContent="Saisis ton adresse e-mail et ton mot de passe.";return;}
+ button.disabled=true;button.textContent="Connexion en cours…";
+ try{
+  const {data,error}=await db.auth.signInWithPassword({email,password});
+  if(error)throw error;
+  user=data.user;await enterHome();
+ }catch(error){
+  message.textContent="Connexion impossible : "+(error&&error.message?error.message:"erreur inconnue");
+ }finally{
+  button.disabled=false;button.textContent="Se connecter";
+ }
+});
 $("logout").addEventListener("click",async()=>{stopCamera();await db.auth.signOut();user=null;show("login")});
 async function enterHome(){
  const {data:p,error:pe}=await db.from("profiles").select("user_id,display_name,role").eq("user_id",user.id).maybeSingle();
