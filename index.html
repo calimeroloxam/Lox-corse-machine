@@ -67,33 +67,6 @@
   </main>
   <div id="toast" class="toast hidden" role="status"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script>
-    (function(){
-      var button=document.getElementById("saveConfig");
-      button.addEventListener("click",async function(){
-        var status=document.getElementById("configStatus");
-        var url=document.getElementById("sbUrl").value.trim();
-        var key=document.getElementById("sbKey").value.trim();
-        status.textContent="Vérification de la configuration…";
-        if(!/^https:\/\/.+\.supabase\.co$/.test(url)||!key){
-          status.textContent="URL ou clé manquante/invalide. Vérifie les deux champs.";
-          return;
-        }
-        try{
-          localStorage.setItem("loxcorse_supabase_config",JSON.stringify({url:url,key:key}));
-          var saved=JSON.parse(localStorage.getItem("loxcorse_supabase_config")||"null");
-          if(!saved||saved.url!==url||saved.key!==key) throw new Error("Le navigateur n’a pas conservé la configuration.");
-          status.textContent="Clé enregistrée sur cet appareil. Vérification de la connexion…";
-          if(!window.supabase){status.textContent="La clé est enregistrée, mais la bibliothèque Supabase ne se charge pas. Vérifie la connexion Internet ou le bloqueur de scripts.";return;}
-          status.textContent="Configuration enregistrée. Initialisation de la connexion…";
-          await window.initializeSavedConfig();
-          status.textContent="Connexion initialisée. Tu peux te connecter.";
-        }catch(error){
-          status.textContent="Erreur : "+(error&&error.message?error.message:"enregistrement impossible");
-        }
-      });
-    })();
-  </script>
-  <script src="./app.js?v=20261201b"></script>
+ <script src="./app.js?v=20261201b"></script>
 </body>
 </html>
