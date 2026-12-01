@@ -1,10 +1,13 @@
 {
-  "name": "LOX'CORSE MACHINE",
-  "short_name": "Lox'Corse",
+  "name": "LOX'CORSE MACHINE V2",
+  "short_name": "Lox'Corse V2",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#f3f5f7",
   "theme_color": "#172d43",
-  "description": "Suivi des départs et retours de machines",
-  "icons": []
+  "description": "Suivi des départs, retours et incidents de machines",
+  "icons": [
+    {"src":"./icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}
+  ]
 }
