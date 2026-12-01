@@ -24,7 +24,18 @@ async function boot(){
  user=session.user;
  await enterHome();
 }
-window.initializeSavedConfig=async function(){await boot();};
+$("saveConfig").addEventListener("click",async()=>{
+ const status=$("configStatus"),url=$("sbUrl").value.trim(),key=$("sbKey").value.trim();
+ status.textContent="Enregistrement de la configuration…";
+ if(!/^https:\/\/.+\.supabase\.co$/.test(url)||!key){status.textContent="URL ou clé manquante/invalide.";return;}
+ try{
+  localStorage.setItem(CONFIG_KEY,JSON.stringify({url,key}));
+  const saved=JSON.parse(localStorage.getItem(CONFIG_KEY)||"null");
+  if(!saved||saved.url!==url||saved.key!==key) throw new Error("Le navigateur n’a pas conservé la configuration.");
+  await boot();
+  if(db) status.textContent="Connexion initialisée. Tu peux te connecter.";
+ }catch(error){status.textContent="Erreur : "+(error&&error.message?error.message:"initialisation impossible");}
+});
 
 $("loginBtn").addEventListener("click",async()=>{const {data,error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){$("loginError").textContent=error.message;return}user=data.user;await enterHome()});
 $("logout").addEventListener("click",async()=>{stopCamera();await db.auth.signOut();user=null;show("login")});
