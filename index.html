@@ -22,7 +22,7 @@
       <p>Renseigne l'URL et la clé publique du projet Supabase. La clé reste enregistrée sur cet appareil.</p>
       <label>URL du projet<input id="sbUrl" type="url" value="https://hkudjkzhrhjgkuioasjr.supabase.co" placeholder="https://xxxx.supabase.co"></label>
       <label>Clé publique<input id="sbKey" type="password" autocomplete="off" placeholder="Clé anon / publishable"></label>
-      <button id="saveConfig" class="primary">Enregistrer</button>
+      <button id="saveConfig" class="primary" type="button" onclick="saveSupabaseConfig()">Enregistrer</button>
       <p class="hint">Ne saisis jamais une clé service_role ici.</p>
     </section>
     <section id="login" class="panel hidden">
@@ -66,6 +66,15 @@
   </main>
   <div id="toast" class="toast hidden" role="status"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    function saveSupabaseConfig(){
+      var url=document.getElementById("sbUrl").value.trim();
+      var key=document.getElementById("sbKey").value.trim();
+      if(!url.startsWith("https://")||!key){alert("Vérifie l’URL et la clé publique.");return;}
+      try{localStorage.setItem("loxcorse_supabase_config",JSON.stringify({url:url,key:key}));location.reload();}
+      catch(e){alert("Enregistrement impossible : stockage local indisponible.");}
+    }
+  </script>
   <script src="./app.js"></script>
 </body>
 </html>
