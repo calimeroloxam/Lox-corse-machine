@@ -88,9 +88,8 @@
           var client=window.supabase.createClient(url,key);
           var result=await client.auth.getSession();
           if(result.error) throw result.error;
-          status.textContent="Configuration enregistrée. Tu peux maintenant te connecter.";
-          document.getElementById("config").classList.add("hidden");
-          document.getElementById("login").classList.remove("hidden");
+          status.textContent="Configuration enregistrée. Initialisation de la connexion…";
+          setTimeout(function(){location.reload();},500);
         }catch(error){
           status.textContent="Erreur : "+(error&&error.message?error.message:"enregistrement impossible");
         }
