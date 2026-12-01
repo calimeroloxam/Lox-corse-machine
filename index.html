@@ -22,7 +22,8 @@
       <p>Renseigne l'URL et la clé publique du projet Supabase. La clé reste enregistrée sur cet appareil.</p>
       <label>URL du projet<input id="sbUrl" type="url" value="https://hkudjkzhrhjgkuioasjr.supabase.co" placeholder="https://xxxx.supabase.co"></label>
       <label>Clé publique<input id="sbKey" type="password" autocomplete="off" placeholder="Clé anon / publishable"></label>
-      <button id="saveConfig" class="primary" type="button" onclick="saveSupabaseConfig()">Enregistrer</button>
+      <button id="saveConfig" class="primary" type="button">Enregistrer</button>
+      <p id="configStatus" class="error" role="status" aria-live="polite"></p>
       <p class="hint">Ne saisis jamais une clé service_role ici.</p>
     </section>
     <section id="login" class="panel hidden">
@@ -67,13 +68,34 @@
   <div id="toast" class="toast hidden" role="status"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
-    function saveSupabaseConfig(){
-      var url=document.getElementById("sbUrl").value.trim();
-      var key=document.getElementById("sbKey").value.trim();
-      if(!url.startsWith("https://")||!key){alert("Vérifie l’URL et la clé publique.");return;}
-      try{localStorage.setItem("loxcorse_supabase_config",JSON.stringify({url:url,key:key}));location.reload();}
-      catch(e){alert("Enregistrement impossible : stockage local indisponible.");}
-    }
+    (function(){
+      var button=document.getElementById("saveConfig");
+      button.addEventListener("click",async function(){
+        var status=document.getElementById("configStatus");
+        var url=document.getElementById("sbUrl").value.trim();
+        var key=document.getElementById("sbKey").value.trim();
+        status.textContent="Vérification de la configuration…";
+        if(!/^https:\/\/.+\.supabase\.co$/.test(url)||!key){
+          status.textContent="URL ou clé manquante/invalide. Vérifie les deux champs.";
+          return;
+        }
+        try{
+          localStorage.setItem("loxcorse_supabase_config",JSON.stringify({url:url,key:key}));
+          var saved=JSON.parse(localStorage.getItem("loxcorse_supabase_config")||"null");
+          if(!saved||saved.url!==url||saved.key!==key) throw new Error("Le navigateur n’a pas conservé la configuration.");
+          status.textContent="Clé enregistrée sur cet appareil. Vérification de la connexion…";
+          if(!window.supabase){status.textContent="La clé est enregistrée, mais la bibliothèque Supabase ne se charge pas. Vérifie la connexion Internet ou le bloqueur de scripts.";return;}
+          var client=window.supabase.createClient(url,key);
+          var result=await client.auth.getSession();
+          if(result.error) throw result.error;
+          status.textContent="Configuration enregistrée. Tu peux maintenant te connecter.";
+          document.getElementById("config").classList.add("hidden");
+          document.getElementById("login").classList.remove("hidden");
+        }catch(error){
+          status.textContent="Erreur : "+(error&&error.message?error.message:"enregistrement impossible");
+        }
+      });
+    })();
   </script>
   <script src="./app.js"></script>
 </body>
