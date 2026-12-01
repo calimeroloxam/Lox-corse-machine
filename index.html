@@ -85,11 +85,9 @@
           if(!saved||saved.url!==url||saved.key!==key) throw new Error("Le navigateur n’a pas conservé la configuration.");
           status.textContent="Clé enregistrée sur cet appareil. Vérification de la connexion…";
           if(!window.supabase){status.textContent="La clé est enregistrée, mais la bibliothèque Supabase ne se charge pas. Vérifie la connexion Internet ou le bloqueur de scripts.";return;}
-          var client=window.supabase.createClient(url,key);
-          var result=await client.auth.getSession();
-          if(result.error) throw result.error;
           status.textContent="Configuration enregistrée. Initialisation de la connexion…";
-          setTimeout(function(){location.reload();},500);
+          await window.initializeSavedConfig();
+          status.textContent="Connexion initialisée. Tu peux te connecter.";
         }catch(error){
           status.textContent="Erreur : "+(error&&error.message?error.message:"enregistrement impossible");
         }
