@@ -24,7 +24,7 @@ async function boot(){
  user=session.user;
  await enterHome();
 }
-$("saveConfig").addEventListener("click",()=>{const url=$("sbUrl").value.trim(),key=$("sbKey").value.trim();if(!url.startsWith("https://")||!key){notify("Vérifie l'URL et la clé publique.");return}localStorage.setItem(CONFIG_KEY,JSON.stringify({url,key}));location.reload()});
+
 $("loginBtn").addEventListener("click",async()=>{const {data,error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){$("loginError").textContent=error.message;return}user=data.user;await enterHome()});
 $("logout").addEventListener("click",async()=>{stopCamera();await db.auth.signOut();user=null;show("login")});
 async function enterHome(){
