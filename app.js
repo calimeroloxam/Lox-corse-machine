@@ -127,7 +127,7 @@ $("submitGroup").addEventListener("click",async()=>{
   const encodedSize=JSON.stringify(payload).length;if(encodedSize>5_000_000)throw new Error("Groupe trop volumineux. Réduis le nombre de photos puis réessaie.");
   const {data,error}=await db.functions.invoke("submit-operation-batch",{body:payload});
   if(error)throw error;
-  if(!data?.success)throw new Error(data?.message||"Le serveur n'a pas confirmé l'enregistrement.");
+  if(!data?.success)throw new Error(data?.error||data?.message||"Le serveur n'a pas confirmé l'enregistrement.");
   let discordPublished=false;
   try{const sent=await db.functions.invoke("process-discord-jobs",{body:{}});discordPublished=!sent.error&&sent.data?.success===true;}catch(_e){}
   forms.forEach(f=>f.photos.forEach(p=>URL.revokeObjectURL(p.url)));pendingRequestId=null;stopCamera();notify(discordPublished?"Groupe enregistré et publié sur Discord.":"Groupe enregistré dans Supabase ; publication Discord en attente.");show("home");await loadHistory();
