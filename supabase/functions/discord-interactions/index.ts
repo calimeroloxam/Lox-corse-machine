@@ -83,7 +83,7 @@ Deno.serve(async (req: Request) => {
       .select("id,ticket_id,created_by_discord_id,expires_at,used_at").eq("id", id).maybeSingle();
     if (error || !draft || draft.used_at || new Date(draft.expires_at).getTime() < Date.now()) return ephemeral("Ce formulaire a expiré. Relance la génération depuis le ticket.");
     if (draft.created_by_discord_id !== actorId) return ephemeral("Seul l'opérateur ayant commencé le formulaire peut le poursuivre.");
-    const { data: ticket } = await admin.from("incident_tickets").select("id,status,discord_channel_id,discord_thread_id").eq("id", draft.ticket_id).maybeSingle();
+    const { data: ticket } = await admin.from("incident_tickets").select("id,status,operation_id,discord_channel_id,discord_thread_id").eq("id", draft.ticket_id).maybeSingle();
     if (!ticket || ticket.status === "resolu" || !isTicketChannel(interaction.channel_id, ticket)) return ephemeral("Ticket indisponible ou déjà résolu.");
     return json({ type: 9, data: { custom_id: "incident_report_step2:" + draft.id, title: "Avis d'incident — références", components: modalFields([
       ["work_order", "Rapport d'OT N°", 80, true, "Numéro du rapport d'OT"],
