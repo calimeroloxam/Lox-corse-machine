@@ -69,8 +69,28 @@ async function enterHome(){
 }
 $("refresh").addEventListener("click",loadHistory);
 $("historyToggle").addEventListener("click",async()=>{const panel=$("historyPanel"),opening=panel.classList.contains("hidden");panel.classList.toggle("hidden",!opening);$("historyToggle").setAttribute("aria-expanded",String(opening));if(opening)await loadHistory();});
-function updateHomeActionLabels(){const nonLocation=movementCategory!=="location";$("departBtn").querySelector("b").textContent=nonLocation?"ARRIVER":"DÉPART";$("retourBtn").querySelector("b").textContent=nonLocation?"DÉPART":"RETOUR";}
-document.querySelectorAll("[data-category]").forEach(button=>button.addEventListener("click",()=>{movementCategory=button.dataset.category;document.querySelectorAll("[data-category]").forEach(option=>{const selected=option===button;option.classList.toggle("selected",selected);option.setAttribute("aria-pressed",String(selected));});updateHomeActionLabels();}));
+function updateHomeActionLabels(){
+ const nonLocation=movementCategory!=="location";
+ const departLabel=nonLocation?"ARRIVER":"DÉPART";
+ const retourLabel=nonLocation?"DÉPART":"RETOUR";
+ const departButton=$("departBtn"),retourButton=$("retourBtn");
+ if(departButton){const label=departButton.querySelector("b");if(label)label.textContent=departLabel;}
+ if(retourButton){const label=retourButton.querySelector("b");if(label)label.textContent=retourLabel;}
+}
+function selectMovementCategory(button){
+ if(!button)return;
+ movementCategory=button.dataset.category||"location";
+ document.querySelectorAll("[data-category]").forEach(option=>{
+  const selected=option.dataset.category===movementCategory;
+  option.classList.toggle("selected",selected);
+  option.setAttribute("aria-pressed",String(selected));
+ });
+ updateHomeActionLabels();
+}
+document.addEventListener("click",event=>{
+ const button=event.target.closest&&event.target.closest("[data-category]");
+ if(button)selectMovementCategory(button);
+},true);
 updateHomeActionLabels();
 async function loadHistory(){
  if(!db||!user)return;
