@@ -40,6 +40,8 @@ Les salons texte attendus dans le serveur Discord sont exactement :
 
 Le bot doit pouvoir voir les salons, envoyer des messages, joindre des fichiers, créer des fils publics et gérer/archiver les fils.
 
+La fonction `Setup-discord-channels` sert à l'initialisation. `hyper-function` est conservée pour compatibilité historique ; ne pas l'utiliser pour les nouveaux réglages.
+
 ### URL des interactions Discord
 
 Dans le portail développeur Discord, configurer l'URL d'interactions :
