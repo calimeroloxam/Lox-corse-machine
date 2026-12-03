@@ -5,7 +5,7 @@
 const $ = id => document.getElementById(id);
 const CONFIG_KEY = "loxcorse_supabase_config";
 const DEVICE_KEY = "loxcorse_v2_device_id";
-let db=null, user=null, profile=null, device=null, kind="depart", forms=[], activeIndex=0, stream=null, pendingRequestId=null;
+let db=null, user=null, profile=null, device=null, kind="depart", movementCategory="location", forms=[], activeIndex=0, stream=null, pendingRequestId=null;
 
 const screens=["config","login","home","admin","operation"];
 function show(name){screens.forEach(id=>$(id).classList.toggle("hidden",id!==name))}
@@ -70,18 +70,20 @@ async function enterHome(){
 $("refresh").addEventListener("click",loadHistory);
 async function loadHistory(){
  if(!db||!user)return;
- const {data,error}=await db.from("operations").select("id,type,created_at,comment,incident,machines(name)").order("created_at",{ascending:false}).limit(25);
+ const {data,error}=await db.from("operations").select("id,type,movement_category,email_status,email_recipient,created_at,comment,incident,machines(name)").order("created_at",{ascending:false}).limit(25);
  if(error){$("history").innerHTML='<p class="muted">Historique indisponible.</p>';return}
- $("history").innerHTML=(data||[]).length?(data||[]).map(o=>'<article class="history-item"><strong>'+escapeHtml(o.machines?.name||"Machine")+' · '+(o.type==="depart"?"DÉPART":"RETOUR")+'</strong><p>'+new Date(o.created_at).toLocaleString("fr-FR")+(o.incident?" · INCIDENT":"")+'</p></article>').join(""):'<p class="muted">Aucune opération enregistrée.</p>';
+ const categoryLabel={location:"Location",inter_agence:"Inter Agence",continent:"Continent"};
+  const emailLabel={not_requested:"E-mail non demandé",pending_approval:"E-mail en attente de validation Discord",processing:"E-mail en cours",sent:"E-mail envoyé",failed:"Échec e-mail"};
+  $("history").innerHTML=(data||[]).length?(data||[]).map(o=>'<article class="history-item"><strong>'+escapeHtml(o.machines?.name||"Machine")+' · '+(o.type==="depart"?"DÉPART":"RÉCEPTION")+'</strong><p>'+escapeHtml(categoryLabel[o.movement_category]||"Location")+' · '+new Date(o.created_at).toLocaleString("fr-FR")+(o.incident?" · INCIDENT":"")+'</p>'+(o.movement_category==="continent"&&o.email_status!=="not_requested"?'<p>'+escapeHtml(emailLabel[o.email_status]||o.email_status)+' · '+escapeHtml(o.email_recipient||"")+'</p>':'')+'</article>').join(""):'<p class="muted">Aucune opération enregistrée.</p>';
 }
 $("departBtn").addEventListener("click",()=>openGroup("depart"));
 $("retourBtn").addEventListener("click",()=>openGroup("retour"));
 $("back").addEventListener("click",()=>{stopCamera();show("home")});
 $("addMachine").addEventListener("click",()=>{forms.push(newForm());activeIndex=forms.length-1;renderForms();updateCameraTarget()});
 function newForm(){return {machine:"",yes:false,comment:"",photos:[]}}
-function openGroup(type){if(!device){notify("Ce téléphone doit être attribué par le responsable avant utilisation.");return}pendingRequestId=null;kind=type;forms=[newForm()];activeIndex=0;$("opEyebrow").textContent=type==="depart"?"NOUVEAU DÉPART":"NOUVEAU RETOUR";$("opTitle").textContent=type==="depart"?"Départ de machines":"Retour de machines";$("addMachine").querySelector("span").textContent=type==="depart"?"Départ machine supplémentaire":"Ajouter un retour (une autre machine)";$("opMessage").textContent="";renderForms();show("operation");stopCamera();startCamera()}
+function openGroup(type){if(!device){notify("Ce téléphone doit être attribué par le responsable avant utilisation.");return}pendingRequestId=null;kind=type;movementCategory=$("movementCategory").value||"location";forms=[newForm()];activeIndex=0;const categoryLabel={location:"LOCATION",inter_agence:"INTER AGENCE",continent:"CONTINENT"};$("opEyebrow").textContent=(type==="depart"?"NOUVEAU DÉPART · ":"NOUVELLE RÉCEPTION · ")+categoryLabel[movementCategory];$("opTitle").textContent=type==="depart"?"Départ de machines":"Réception de machines";$("addMachine").querySelector("span").textContent=type==="depart"?"Ajouter un départ machine":"Ajouter une réception (autre machine)";$("continentEmailFields").classList.toggle("hidden",movementCategory!=="continent");$("emailRecipient").value="";$("sendEmail").checked=false;$("opMessage").textContent="";renderForms();show("operation");stopCamera();startCamera()}
 function renderForms(){
- $("machineForms").innerHTML=forms.map((f,i)=>'<article class="machine-card" data-card="'+i+'"><div class="machine-head"><h2>Machine '+(i+1)+'</h2><div>'+ (i===activeIndex?'<span class="pill">Photos pour cette machine</span>':'<button class="link" data-select="'+i+'">Choisir pour les photos</button>')+'</div></div><label>Numéro / nom de machine<input data-machine="'+i+'" list="machine-list" value="'+escapeHtml(f.machine)+'" placeholder="Saisir le numéro de machine" autocomplete="off"></label><label>'+(kind==="depart"?"Information supplémentaire ?":"Incident ?")+'</label><div class="yesno"><label><input type="radio" name="yes-'+i+'" data-yes="false" '+(!f.yes?"checked":"")+'><span>NON</span></label><label><input type="radio" name="yes-'+i+'" data-yes="true" '+(f.yes?"checked":"")+'><span>OUI</span></label></div>'+(f.yes?'<label>Commentaire obligatoire<textarea data-comment="'+i+'" placeholder="Décris l’information ou l’incident">'+escapeHtml(f.comment)+'</textarea></label>':'')+'<div class="section-head"><strong class="muted">'+f.photos.length+' photo(s)</strong><button class="link" data-select="'+i+'">Photographier cette machine</button></div><div class="photo-row">'+f.photos.map((p,j)=>'<div class="photo"><img src="'+p.url+'" alt="Photo '+(j+1)+'"><button data-remove="'+i+':'+j+'" aria-label="Supprimer la photo">×</button></div>').join("")+'</div>'+(forms.length>1?'<button class="remove" data-delete="'+i+'">Supprimer cette machine</button>':'')+'</article>').join("");
+ $("machineForms").innerHTML=forms.map((f,i)=>'<article class="machine-card" data-card="'+i+'"><div class="machine-head"><h2>Machine '+(i+1)+'</h2><div>'+ (i===activeIndex?'<span class="pill">Photos pour cette machine</span>':'<button class="link" data-select="'+i+'">Choisir pour les photos</button>')+'</div></div><label>Numéro / nom de machine<input data-machine="'+i+'" value="'+escapeHtml(f.machine)+'" placeholder="Saisir le numéro de machine" autocomplete="off"></label>'+(movementCategory==="location"?'<label>'+(kind==="depart"?"Information supplémentaire ?":"Incident ?")+'</label><div class="yesno"><label><input type="radio" name="yes-'+i+'" data-yes="false" '+(!f.yes?"checked":"")+'><span>NON</span></label><label><input type="radio" name="yes-'+i+'" data-yes="true" '+(f.yes?"checked":"")+'><span>OUI</span></label></div>'+(f.yes?'<label>Commentaire obligatoire<textarea data-comment="'+i+'" placeholder="Décris l’information ou l’incident">'+escapeHtml(f.comment)+'</textarea></label>':''):'<p class="hint">Aucun avis d’incident pour les mouvements '+(movementCategory==="continent"?"Continent":"Inter Agence")+'.</p>')+'<div class="section-head"><strong class="muted">'+f.photos.length+' photo(s)</strong><button class="link" data-select="'+i+'">Photographier cette machine</button></div><div class="photo-row">'+f.photos.map((p,j)=>'<div class="photo"><img src="'+p.url+'" alt="Photo '+(j+1)+'"><button data-remove="'+i+':'+j+'" aria-label="Supprimer la photo">×</button></div>').join("")+'</div>'+(forms.length>1?'<button class="remove" data-delete="'+i+'">Supprimer cette machine</button>':'')+'</article>').join("");
  $("machineForms").querySelectorAll("[data-machine]").forEach(el=>el.addEventListener("input",()=>forms[+el.dataset.machine].machine=el.value));
  $("machineForms").querySelectorAll("[data-yes]").forEach(el=>el.addEventListener("change",()=>{const i=+el.closest("[data-card]").dataset.card;forms[i].yes=el.dataset.yes==="true";renderForms()}));
  $("machineForms").querySelectorAll("[data-comment]").forEach(el=>el.addEventListener("input",()=>forms[+el.dataset.comment].comment=el.value));
@@ -101,6 +103,7 @@ $("capture").addEventListener("click",()=>{
 });
 function validateGroup(){
  if(!forms.length)return "Ajoute au moins une machine.";
+ if(movementCategory==="continent"&&$("sendEmail").checked&&!$("emailRecipient").value.trim())return "Renseigne l'adresse e-mail du destinataire.";
  const names=new Set();
  for(let i=0;i<forms.length;i++){
   const f=forms[i],name=f.machine.trim();
@@ -120,7 +123,8 @@ $("submitGroup").addEventListener("click",async()=>{
   // L'Edge Function doit créer le lot, les opérations, les fichiers et les tâches
   // de notification de manière contrôlée et idempotente côté serveur.
   pendingRequestId ||= crypto.randomUUID();
-  const payload={request_id:pendingRequestId,type:kind,device_id:device?.id,items:await Promise.all(forms.map(async f=>({machine_name:f.machine.trim(),flag:f.yes,comment:f.yes?f.comment.trim():null,photos:await Promise.all(f.photos.map(p=>blobToBase64(p.blob)))})))};
+  const emailRequested=movementCategory==="continent"&&$("sendEmail").checked;
+  const payload={request_id:pendingRequestId,type:kind,movement_category:movementCategory,email_requested:emailRequested,email_recipient:emailRequested?$("emailRecipient").value.trim():null,device_id:device?.id,items:await Promise.all(forms.map(async f=>({machine_name:f.machine.trim(),flag:movementCategory==="location"&&f.yes,comment:movementCategory==="location"&&f.yes?f.comment.trim():null,photos:await Promise.all(f.photos.map(p=>blobToBase64(p.blob)))})))};
   const encodedSize=JSON.stringify(payload).length;if(encodedSize>5_000_000)throw new Error("Groupe trop volumineux. Réduis le nombre de photos puis réessaie.");
   const {data,error}=await db.functions.invoke("submit-operation-batch",{body:payload});
   if(error)throw error;
