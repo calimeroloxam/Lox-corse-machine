@@ -60,14 +60,37 @@ const cors = {
                                                         const departChannel = channels.find((c: any) => c.type === 0 && c.name === "départ" && !c.parent_id);
                                                             const retourChannel = channels.find((c: any) => c.type === 0 && c.name === "retour" && !c.parent_id);
                                                                 const incidentChannel = channels.find((c: any) => c.type === 0 && c.name === "incident");
-                                                                const interCategory = channels.find((c: any) => c.type === 4 && c.name === "Inter Agence");
-                                                                const continentCategory = channels.find((c: any) => c.type === 4 && c.name === "Continent");
-                                                                const interDepart = channels.find((c: any) => c.type === 0 && c.parent_id === interCategory?.id && c.name === "départ");
-                                                                const interRetour = channels.find((c: any) => c.type === 0 && c.parent_id === interCategory?.id && c.name === "retour");
-                                                                const continentDepart = channels.find((c: any) => c.type === 0 && c.parent_id === continentCategory?.id && c.name === "départ");
-                                                                const continentRetour = channels.find((c: any) => c.type === 0 && c.parent_id === continentCategory?.id && c.name === "retour");
-                                                                    if (!departChannel || !retourChannel || !incidentChannel) throw new Error("Un des salons #départ, #retour ou #incident est introuvable.");
-                                                                    if (!interCategory || !continentCategory || !interDepart || !interRetour || !continentDepart || !continentRetour) throw new Error("Les catégories Discord Inter Agence et Continent ne sont pas initialisées. Relance Setup-discord-channels.");
+                                                                async function ensureCategory(name: string) {
+                                                                  let found = channels.find((c: any) => c.type === 4 && c.name === name);
+                                                                  if (!found) {
+                                                                    const response = await fetch("https://discord.com/api/v10/guilds/" + guildId + "/channels", {
+                                                                      method: "POST", headers: { ...discordHeaders, "Content-Type": "application/json" },
+                                                                      body: JSON.stringify({ name, type: 4 }),
+                                                                    });
+                                                                    if (!response.ok) throw new Error("Création de la catégorie Discord " + name + " impossible (" + response.status + "). Vérifie la permission Gérer les salons.");
+                                                                    found = await response.json(); channels.push(found);
+                                                                  }
+                                                                  return found.id;
+                                                                }
+                                                                async function ensureChild(parentId: string, name: string, topic: string) {
+                                                                  let found = channels.find((c: any) => c.type === 0 && c.parent_id === parentId && c.name === name);
+                                                                  if (!found) {
+                                                                    const response = await fetch("https://discord.com/api/v10/guilds/" + guildId + "/channels", {
+                                                                      method: "POST", headers: { ...discordHeaders, "Content-Type": "application/json" },
+                                                                      body: JSON.stringify({ name, type: 0, parent_id: parentId, topic }),
+                                                                    });
+                                                                    if (!response.ok) throw new Error("Création du salon Discord " + name + " impossible (" + response.status + "). Vérifie la permission Gérer les salons.");
+                                                                    found = await response.json(); channels.push(found);
+                                                                  }
+                                                                  return found;
+                                                                }
+                                                                const interCategoryId = await ensureCategory("Inter Agence");
+                                                                const continentCategoryId = await ensureCategory("Continent");
+                                                                const interDepart = await ensureChild(interCategoryId, "départ", "Départs Inter Agence");
+                                                                const interRetour = await ensureChild(interCategoryId, "retour", "Réceptions Inter Agence");
+                                                                const continentDepart = await ensureChild(continentCategoryId, "départ", "Départs Continent");
+                                                                const continentRetour = await ensureChild(continentCategoryId, "retour", "Réceptions Continent");
+                                                                if (!departChannel || !retourChannel || !incidentChannel) throw new Error("Un des salons #départ, #retour ou #incident est introuvable.");
 
                                                                         const { data: jobs, error: jobsError } = await admin.from("notification_jobs")
                                                                               .select("id,operation_id,status,attempts,discord_message_id,locked_at,operations!inner(created_by)")
