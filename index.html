@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#172d43">
+  <meta name="theme-color" content="#e52329">
   <meta name="description" content="LOX'CORSE MACHINE — suivi des départs et retours">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
@@ -13,7 +13,7 @@
 <body>
   <header class="topbar">
     <div class="brand">LC</div>
-    <div><strong>LOX'CORSE MACHINE</strong><small>Suivi des machines · V2</small></div>
+    <div><strong>LOXAM CORSE</strong><small>GESTION DES MOUVEMENTS MACHINES</small></div>
     <span class="version">V2</span>
   </header>
   <main>
@@ -34,14 +34,22 @@
       <p id="loginError" class="error"></p>
     </section>
     <section id="home" class="hidden">
-      <div class="welcome"><span class="eyebrow">ESPACE OPÉRATEUR</span><h1>Que souhaitez-vous faire ?</h1><p id="operatorName" class="muted"></p></div>
-      <button id="adminBtn" class="secondary hidden">Gestion des téléphones</button>
-      <section class="panel"><label>Type de mouvement<select id="movementCategory"><option value="location">Location classique</option><option value="inter_agence">Inter Agence</option><option value="continent">Continent</option></select></label><p class="hint">Les mouvements Inter Agence et Continent sont suivis séparément des locations classiques.</p></section>
+      <div class="home-user"><span class="eyebrow">ESPACE OPÉRATEUR</span><p id="operatorName" class="operator-name"></p></div>
       <div class="home-actions">
-        <button id="departBtn" class="action depart"><span>↗</span><b>DÉPART</b><small>Déclarer une ou plusieurs machines</small></button>
-        <button id="retourBtn" class="action retour"><span>↙</span><b>RETOUR</b><small>Déclarer un ou plusieurs retours</small></button>
+        <button id="departBtn" class="action depart"><span>↗</span><b>DÉPART</b></button>
+        <button id="retourBtn" class="action retour"><span>↙</span><b>RETOUR</b></button>
       </div>
-      <section class="panel"><div class="section-head"><h2>Historique récent</h2><button id="refresh" class="link">Actualiser</button></div><div id="history" class="history"><p class="muted">Chargement…</p></div></section>
+      <section class="movement-picker">
+        <h2>Type de mouvement</h2>
+        <div class="movement-options" role="group" aria-label="Type de mouvement">
+          <button type="button" class="movement-option selected" data-category="location" aria-pressed="true"><span class="movement-icon">⌂</span><b>Agence</b></button>
+          <button type="button" class="movement-option" data-category="inter_agence" aria-pressed="false"><span class="movement-icon">⇄</span><b>Inter Agence</b></button>
+          <button type="button" class="movement-option" data-category="continent" aria-pressed="false"><span class="movement-icon">◎</span><b>Continent</b></button>
+        </div>
+      </section>
+      <button id="historyToggle" class="history-toggle" type="button" aria-expanded="false"><span>⌕</span> Consulter l'historique <span class="history-chevron">›</span></button>
+      <section id="historyPanel" class="panel history-panel hidden"><div class="section-head"><h2>Historique</h2><button id="refresh" class="link">Actualiser</button></div><div id="history" class="history"><p class="muted">Ouvre l'historique pour consulter les mouvements.</p></div></section>
+      <button id="adminBtn" class="secondary admin-home hidden">Gestion des téléphones</button>
       <button id="logout" class="link logout">Déconnexion</button>
     </section>
     <section id="admin" class="hidden">
