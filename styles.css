@@ -5,3 +5,46 @@
 select{display:block;width:100%;margin-top:7px;padding:13px;border:1px solid #d5dde5;border-radius:11px;font:inherit;font-size:15px;color:#172d43;background:#fff}
 .checkline{display:flex;align-items:flex-start;gap:10px;font-weight:600;line-height:1.45}
 .checkline input{width:20px;height:20px;flex:0 0 20px;margin:0;accent-color:#176b43}
+
+
+/* LOXAM Corse — accueil mobile simplifié */
+:root{color:#292929;background:#f5f5f5}
+body{background:#f5f5f5;color:#292929}
+.topbar{background:#e52329;color:#fff;min-height:68px}
+.topbar small{color:#ffe1e2;letter-spacing:.45px;font-weight:650}
+.brand{background:#fff;color:#e52329;border-radius:10px;font-size:15px}
+.version{color:#fff}
+.home-user{padding:18px 5px 12px}
+.home-user .eyebrow{color:#e52329}
+.operator-name{font-size:15px;font-weight:750;color:#292929;margin:7px 0 0}
+.home-actions{gap:12px;margin:10px 0 24px}
+.action{min-height:142px;border-radius:16px;box-shadow:0 5px 14px #24242412;align-items:flex-start}
+.action span{font-size:29px;line-height:1}
+.action b{font-size:22px;letter-spacing:.35px}
+.depart{background:#e52329}
+.retour{background:#30343b}
+.movement-picker{margin:0 0 18px}
+.movement-picker h2{font-size:16px;margin:0 0 10px;color:#30343b}
+.movement-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.movement-option{min-width:0;min-height:94px;padding:12px 7px;background:#fff;border:1.5px solid #e0e2e5;border-radius:14px;color:#34383d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;box-shadow:0 3px 12px #24242408}
+.movement-option b{font-size:12px;line-height:1.2;text-align:center}
+.movement-icon{font-size:24px;line-height:1;color:#777}
+.movement-option.selected{border-color:#e52329;background:#fff7f7;box-shadow:0 0 0 1px #e5232920}
+.movement-option.selected .movement-icon,.movement-option.selected b{color:#d91f26}
+.history-toggle{width:100%;min-height:54px;padding:14px 16px;background:#fff;color:#30343b;border:1px solid #e0e2e5;border-radius:14px;display:flex;align-items:center;gap:10px;text-align:left;box-shadow:0 3px 12px #24242408}
+.history-toggle>span:first-child{font-size:22px;color:#e52329}
+.history-chevron{margin-left:auto;font-size:22px;color:#8b9299}
+.history-panel{margin-top:10px}
+.admin-home{display:block;width:100%;margin-top:16px}
+.logout{color:#666}
+.primary{background:#e52329}
+.validate{background:#e52329}
+.secondary{background:#eceef0;color:#30343b}
+@media(max-width:440px){
+ .home-user{padding:12px 3px 10px}
+ .action{min-height:124px;padding:14px}
+ .action b{font-size:19px}
+ .movement-options{gap:7px}
+ .movement-option{min-height:88px;padding:10px 4px}
+ .movement-option b{font-size:11px}
+}
