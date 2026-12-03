@@ -59,7 +59,7 @@
     </section>
     <section id="operation" class="hidden">
       <button id="back" class="link">← Accueil</button>
-      <div class="welcome"><span id="opEyebrow" class="eyebrow">NOUVELLE OPÉRATION</span><h1 id="opTitle">Départ</h1><p class="muted">Chaque machine possède ses propres photos et informations. Une seule validation enregistre le groupe.</p></div>
+      <div class="welcome operation-welcome"><h1 id="opTitle">Départ</h1></div>
       <div id="machineForms"></div>
       <section id="continentEmailFields" class="panel hidden">
         <h2>Notification e-mail Continent</h2>
@@ -69,10 +69,9 @@
       </section>
       <button id="addMachine" class="secondary add">＋ <span>Départ machine supplémentaire</span></button>
       <section class="camera panel">
-        <div class="section-head"><div><h2>Caméra</h2><p class="muted">Sélectionne d'abord la machine à photographier.</p></div><span id="cameraTarget" class="pill">Machine 1</span></div>
+        <div class="section-head"><h2>Photos</h2><span id="cameraTarget" class="pill">Machine 1</span></div>
         <video id="video" autoplay playsinline muted></video>
-        <div class="camera-actions"><button id="cameraStart" class="secondary">Activer la caméra</button><button id="capture" class="primary" disabled>Prendre une photo</button></div>
-        <p class="hint">Le navigateur peut demander l'autorisation caméra. L'accès fonctionne sur une adresse HTTPS.</p>
+        <div class="camera-actions"><button id="cameraStart" class="secondary">Autoriser la caméra</button><button id="capture" class="shutter" aria-label="Prendre une photo" title="Prendre une photo" disabled><span></span></button></div>
       </section>
       <button id="submitGroup" class="primary validate">VALIDER LE GROUPE</button>
       <p id="opMessage" class="error" role="status"></p>
@@ -80,6 +79,6 @@
   </main>
   <div id="toast" class="toast hidden" role="status"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
- <script src="./app.js?v=20261203m"></script>
+ <script src="./app.js?v=20261203n"></script>
 </body>
 </html>
