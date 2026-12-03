@@ -1,106 +1,256 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { PDFDocument, StandardFonts } from "https://esm.sh/pdf-lib@1.17.1";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "content-type, x-signature-ed25519, x-signature-timestamp",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
-      };
+  "Access-Control-Allow-Headers": "content-type, x-signature-ed25519, x-signature-timestamp",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
 
-      Deno.serve(async (req: Request) => {
-        if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-          if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405);
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405);
 
-            const publicKey = Deno.env.get("DISCORD_PUBLIC_KEY");
-              const token = Deno.env.get("DISCORD_BOT_TOKEN");
-                const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-                  const supabaseUrl = Deno.env.get("SUPABASE_URL");
-                    const guildId = Deno.env.get("DISCORD_GUILD_ID");
-                    const allowedRoleIds = (Deno.env.get("DISCORD_RESOLVE_ROLE_IDS") || "").split(",").map((id) => id.trim()).filter(Boolean);
-                    if (!publicKey || !token || !serviceKey || !supabaseUrl || !guildId) return json({ error: "Configuration serveur incomplète." }, 500);
+  const publicKey = Deno.env.get("DISCORD_PUBLIC_KEY");
+  const token = Deno.env.get("DISCORD_BOT_TOKEN");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const guildId = Deno.env.get("DISCORD_GUILD_ID");
+  const allowedRoleIds = (Deno.env.get("DISCORD_RESOLVE_ROLE_IDS") || "").split(",").map((id) => id.trim()).filter(Boolean);
+  if (!publicKey || !token || !serviceKey || !supabaseUrl || !guildId) return json({ error: "Configuration serveur incomplète." }, 500);
 
-                      const rawBody = await req.text();
-                        const signature = req.headers.get("x-signature-ed25519") || "";
-                          const timestamp = req.headers.get("x-signature-timestamp") || "";
-                            if (!await verifyDiscordRequest(publicKey, signature, timestamp, rawBody)) {
-                                return json({ error: "Signature Discord invalide." }, 401);
-                                  }
+  const rawBody = await req.text();
+  const signature = req.headers.get("x-signature-ed25519") || "";
+  const timestamp = req.headers.get("x-signature-timestamp") || "";
+  if (!await verifyDiscordRequest(publicKey, signature, timestamp, rawBody)) return json({ error: "Signature Discord invalide." }, 401);
 
-                                    let interaction: any;
-                                      try { interaction = JSON.parse(rawBody); } catch { return json({ error: "JSON invalide." }, 400); }
-                                        if (interaction.type === 1) return json({ type: 1 });
-                                          if (interaction.type !== 3) return json({ type: 4, data: { content: "Interaction non prise en charge.", flags: 64 } });
+  let interaction: any;
+  try { interaction = JSON.parse(rawBody); } catch { return json({ error: "JSON invalide." }, 400); }
+  if (interaction.type === 1) return json({ type: 1 });
 
-                                            const customId = interaction.data?.custom_id || "";
-                                              const match = /^incident_resolve:([0-9a-f-]{36})$/i.exec(customId);
-                                                if (!match) return json({ type: 4, data: { content: "Bouton inconnu.", flags: 64 } });
+  const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+  const actorId = String(interaction.member?.user?.id || interaction.user?.id || "");
+  const memberRoles = interaction.member?.roles || [];
+  const allowed = String(interaction.guild_id || "") === guildId &&
+    (!allowedRoleIds.length || allowedRoleIds.some((roleId) => memberRoles.includes(roleId)));
+  if (!allowed) return ephemeral("Action non autorisée sur ce serveur ou rôle insuffisant.");
 
-                                                  const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
-                                                    if (String(interaction.guild_id || "") !== guildId) {
-                                                      return json({ type: 4, data: { content: "Cette action n'est pas autorisée sur ce serveur.", flags: 64 } });
-                                                    }
+  const customId = String(interaction.data?.custom_id || "");
+  const parts = customId.split(":");
+  const action = parts[0] || "";
+  const id = parts[1] || "";
 
-                                                    const { data: ticket, error } = await admin.from("incident_tickets")
-                                                        .select("id,status,discord_thread_id,discord_channel_id").eq("id", match[1]).maybeSingle();
-                                                          if (error || !ticket) return json({ type: 4, data: { content: "Ticket introuvable.", flags: 64 } });
-                                                          if (!ticket.discord_channel_id || String(interaction.channel_id || "") !== ticket.discord_channel_id) {
-                                                            return json({ type: 4, data: { content: "Ce bouton ne provient pas du salon incident autorisé.", flags: 64 } });
-                                                          }
-                                                          if (!ticket.discord_message_id || String(interaction.message?.id || "") !== ticket.discord_message_id) {
-                                                            return json({ type: 4, data: { content: "Ce bouton ne correspond pas au message officiel de cet incident.", flags: 64 } });
-                                                          }
+  if (interaction.type === 3 && action === "incident_report_start" && isUuid(id)) {
+    const { data: ticket, error } = await admin.from("incident_tickets")
+      .select("id,status,discord_channel_id,discord_message_id,discord_thread_id")
+      .eq("id", id).maybeSingle();
+    if (error || !ticket) return ephemeral("Ticket incident introuvable.");
+    if (ticket.status === "resolu") return ephemeral("Ce ticket est déjà résolu.");
+    if (String(interaction.channel_id || "") !== String(ticket.discord_channel_id || "") ||
+        String(interaction.message?.id || "") !== String(ticket.discord_message_id || "")) {
+      return ephemeral("Ce bouton ne correspond pas au message officiel de cet incident.");
+    }
+    return json({ type: 9, data: { custom_id: "incident_report_step1:" + ticket.id, title: "Avis d'incident — coordonnées", components: modalFields([
+      ["company", "Société", 100, true, "Nom de la société cliente"],
+      ["phone", "Téléphone", 40, true, "Téléphone du contact"],
+      ["attention", "À l'attention de", 100, true, "Nom du destinataire"],
+      ["contract", "Numéro de contrat", 80, true, "Référence du contrat"],
+      ["worksite", "Chantier", 100, true, "Nom ou adresse du chantier"],
+    ]) } });
+  }
 
-                                                          if (allowedRoleIds.length) {
-                                                            const memberRoles = interaction.member?.roles || [];
-                                                            if (!allowedRoleIds.some((roleId) => memberRoles.includes(roleId))) {
-                                                              return json({ type: 4, data: { content: "Tu n'as pas le rôle autorisé pour clôturer cet incident.", flags: 64 } });
-                                                            }
-                                                          }
-                                                            if (ticket.status === "resolu") {
-                                                                return json({ type: 4, data: { content: "Ce ticket est déjà résolu.", flags: 64 } });
-                                                                  }
+  if (interaction.type === 5 && action === "incident_report_step1" && isUuid(id)) {
+    const { data: ticket, error } = await admin.from("incident_tickets")
+      .select("id,status,discord_channel_id,discord_thread_id").eq("id", id).maybeSingle();
+    if (error || !ticket || ticket.status === "resolu") return ephemeral("Ticket introuvable ou déjà résolu.");
+    if (!isTicketChannel(interaction.channel_id, ticket)) return ephemeral("Ce formulaire ne provient pas du fil incident attendu.");
+    const fields = readFields(interaction.data?.components);
+    const required = ["company", "phone", "attention", "contract", "worksite"];
+    if (required.some((key) => !fields[key])) return ephemeral("Tous les champs de la première étape sont obligatoires.");
+    const { data: draft, error: insertError } = await admin.from("incident_report_drafts").insert({
+      ticket_id: ticket.id, created_by_discord_id: actorId, fields,
+      expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    }).select("id").single();
+    if (insertError || !draft) return ephemeral("Impossible d'enregistrer le formulaire. Réessaie.");
+    return json({ type: 4, data: { flags: 64, content: "Première étape enregistrée. Complète les deux derniers champs pour générer le PDF.", components: [{
+      type: 1, components: [{ type: 2, style: 1, label: "Continuer — OT et période", custom_id: "incident_report_continue:" + draft.id }]
+    }] } });
+  }
 
-                                                                    const resolvedAt = new Date().toISOString();
-                                                                      const { data: updatedTicket, error: updateError } = await admin.from("incident_tickets").update({
-                                                                          status: "resolu", resolved_by_discord_id: String(interaction.member?.user?.id || interaction.user?.id || ""),
-                                                                              resolved_at: resolvedAt, archived_at: resolvedAt,
-                                                                                }).eq("id", ticket.id).eq("status", "a_traiter").select("id").maybeSingle();
-                                                                                  if (updateError) return json({ type: 4, data: { content: "Impossible de mettre à jour le ticket. Réessaie.", flags: 64 } });
-                                                                                  if (!updatedTicket) return json({ type: 4, data: { content: "Ce ticket a déjà été résolu.", flags: 64 } });
+  if (interaction.type === 3 && action === "incident_report_continue" && isUuid(id)) {
+    const { data: draft, error } = await admin.from("incident_report_drafts")
+      .select("id,ticket_id,created_by_discord_id,expires_at,used_at").eq("id", id).maybeSingle();
+    if (error || !draft || draft.used_at || new Date(draft.expires_at).getTime() < Date.now()) return ephemeral("Ce formulaire a expiré. Relance la génération depuis le ticket.");
+    if (draft.created_by_discord_id !== actorId) return ephemeral("Seul l'opérateur ayant commencé le formulaire peut le poursuivre.");
+    const { data: ticket } = await admin.from("incident_tickets").select("id,status,discord_channel_id,discord_thread_id").eq("id", draft.ticket_id).maybeSingle();
+    if (!ticket || ticket.status === "resolu" || !isTicketChannel(interaction.channel_id, ticket)) return ephemeral("Ticket indisponible ou déjà résolu.");
+    return json({ type: 9, data: { custom_id: "incident_report_step2:" + draft.id, title: "Avis d'incident — références", components: modalFields([
+      ["work_order", "Rapport d'OT N°", 80, true, "Numéro du rapport d'OT"],
+      ["period", "Période", 100, true, "Dates du contrat et date de retour"],
+    ]) } });
+  }
 
-                                                                                    let archiveWarning = "";
-                                                                                    if (ticket.discord_thread_id) {
-                                                                                        const archiveResponse = await fetch("https://discord.com/api/v10/channels/" + ticket.discord_thread_id, {
-                                                                                              method: "PATCH",
-                                                                                                    headers: { Authorization: "Bot " + token, "Content-Type": "application/json" },
-                                                                                                          body: JSON.stringify({ archived: true, locked: true }),
-                                                                                                              });
-                                                                                                              if (!archiveResponse.ok) archiveWarning = " Le fil Discord n'a pas pu être archivé automatiquement.";
-                                                                                                                }
+  if (interaction.type === 5 && action === "incident_report_step2" && isUuid(id)) {
+    const { data: draft, error } = await admin.from("incident_report_drafts")
+      .select("id,ticket_id,created_by_discord_id,fields,expires_at,used_at").eq("id", id).maybeSingle();
+    if (error || !draft || draft.used_at || new Date(draft.expires_at).getTime() < Date.now()) return ephemeral("Ce formulaire a expiré. Relance la génération depuis le ticket.");
+    if (draft.created_by_discord_id !== actorId) return ephemeral("Seul l'opérateur ayant commencé le formulaire peut le valider.");
+    const { data: ticket } = await admin.from("incident_tickets").select("id,status,discord_channel_id,discord_thread_id").eq("id", draft.ticket_id).maybeSingle();
+    if (!ticket || ticket.status === "resolu" || !isTicketChannel(interaction.channel_id, ticket)) return ephemeral("Ticket indisponible ou déjà résolu.");
+    const extra = readFields(interaction.data?.components);
+    if (!extra.work_order || !extra.period) return ephemeral("Le rapport d'OT et la période sont obligatoires.");
+    const task = generateAndSendReport(admin, token, draft, ticket, { ...draft.fields, ...extra }, actorId, interaction);
+    if (typeof EdgeRuntime !== "undefined" && EdgeRuntime.waitUntil) EdgeRuntime.waitUntil(task);
+    else await task;
+    return json({ type: 5, data: { flags: 64 } });
+  }
 
-                                                                                                                  const oldContent = String(interaction.message?.content || "");
-                                                                                                                    const content = oldContent.replace("À TRAITER", "RÉSOLU") + "\nRésolu par <@" + String(interaction.member?.user?.id || interaction.user?.id || "") + ">." + archiveWarning;
-                                                                                                                      const components = (interaction.message?.components || []).map((row: any) => ({
-                                                                                                                          ...row,
-                                                                                                                              components: (row.components || []).map((button: any) => ({ ...button, disabled: true })),
-                                                                                                                                }));
-                                                                                                                                  return json({ type: 7, data: { content, components } });
-                                                                                                                                  });
+  if (interaction.type === 3 && action === "incident_resolve" && isUuid(id)) {
+    const { data: ticket, error } = await admin.from("incident_tickets")
+      .select("id,status,discord_thread_id,discord_channel_id,discord_message_id").eq("id", id).maybeSingle();
+    if (error || !ticket) return ephemeral("Ticket introuvable.");
+    if (!ticket.discord_channel_id || String(interaction.channel_id || "") !== ticket.discord_channel_id ||
+        !ticket.discord_message_id || String(interaction.message?.id || "") !== ticket.discord_message_id) {
+      return ephemeral("Ce bouton ne correspond pas au message officiel de cet incident.");
+    }
+    if (ticket.status === "resolu") return ephemeral("Ce ticket est déjà résolu.");
+    const resolvedAt = new Date().toISOString();
+    const { data: updatedTicket, error: updateError } = await admin.from("incident_tickets").update({
+      status: "resolu", resolved_by_discord_id: actorId, resolved_at: resolvedAt, archived_at: resolvedAt,
+    }).eq("id", ticket.id).eq("status", "a_traiter").select("id").maybeSingle();
+    if (updateError || !updatedTicket) return ephemeral("Impossible de clôturer le ticket. Réessaie.");
+    let archiveWarning = "";
+    if (ticket.discord_thread_id) {
+      const archiveResponse = await fetch("https://discord.com/api/v10/channels/" + ticket.discord_thread_id, {
+        method: "PATCH", headers: { Authorization: "Bot " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ archived: true, locked: true }),
+      });
+      if (!archiveResponse.ok) archiveWarning = " Le fil Discord n'a pas pu être archivé automatiquement.";
+    }
+    const content = String(interaction.message?.content || "").replace("À TRAITER", "RÉSOLU") + "\nRésolu par <@" + actorId + ">." + archiveWarning;
+    const components = (interaction.message?.components || []).map((row: any) => ({
+      ...row, components: (row.components || []).map((button: any) => ({ ...button, disabled: true })),
+    }));
+    return json({ type: 7, data: { content, components } });
+  }
 
-                                                                                                                                  async function verifyDiscordRequest(publicKey: string, signature: string, timestamp: string, body: string): Promise<boolean> {
-                                                                                                                                    if (!/^[0-9a-f]{128}$/i.test(signature) || !/^[0-9a-f]{64}$/i.test(publicKey) || !/^\d+$/.test(timestamp)) return false;
-                                                                                                                                      const seconds = Number(timestamp);
-                                                                                                                                        if (!Number.isFinite(seconds) || Math.abs(Date.now() / 1000 - seconds) > 300) return false;
-                                                                                                                                          try {
-                                                                                                                                              const key = await crypto.subtle.importKey("raw", hexToBytes(publicKey), { name: "Ed25519" }, false, ["verify"]);
-                                                                                                                                                  const message = new TextEncoder().encode(timestamp + body);
-                                                                                                                                                      return await crypto.subtle.verify({ name: "Ed25519" }, key, hexToBytes(signature), message);
-                                                                                                                                                        } catch { return false; }
-                                                                                                                                                        }
-                                                                                                                                                        function hexToBytes(hex: string): Uint8Array {
-                                                                                                                                                          const out = new Uint8Array(hex.length / 2);
-                                                                                                                                                            for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-                                                                                                                                                              return out;
-                                                                                                                                                              }
-                                                                                                                                                              function json(body: unknown, status = 200): Response {
-                                                                                                                                                                return new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
-                                                                                                                                                                }
+  return ephemeral("Interaction non prise en charge.");
+});
+
+async function generateAndSendReport(admin: any, token: string, draft: any, ticket: any, fields: Record<string, string>, actorId: string, interaction: any) {
+  try {
+    const { data: operation, error } = await admin.from("operations")
+      .select("id,type,created_at,comment,incident,machines(name)")
+      .eq("id", ticket.operation_id).maybeSingle();
+    if (error || !operation || operation.type !== "retour" || !operation.incident) throw new Error("L'opération liée n'est pas un retour avec avis d'incident.");
+    const machine = String(operation.machines?.name || "Matériel non renseigné");
+    const damage = String(operation.comment || "Aucun commentaire enregistré.");
+    const pdf = await buildIncidentPdf(fields, machine, damage);
+    const channelId = ticket.discord_thread_id || ticket.discord_channel_id;
+    if (!channelId) throw new Error("Aucun fil Discord associé au ticket.");
+    const form = new FormData();
+    form.append("payload_json", JSON.stringify({
+      content: "📄 **Avis d'incident — document V1 de test**\nSociété : " + fields.company + " · Matériel : " + machine,
+      allowed_mentions: { parse: [] },
+    }));
+    form.append("files[0]", new Blob([pdf], { type: "application/pdf" }), "avis-incident-v1-" + ticket.id.slice(0, 8) + ".pdf");
+    const response = await fetch("https://discord.com/api/v10/channels/" + channelId + "/messages", {
+      method: "POST", headers: { Authorization: "Bot " + token }, body: form,
+    });
+    if (!response.ok) throw new Error("Discord a refusé le PDF (" + response.status + "): " + (await response.text()).slice(0, 500));
+    await admin.from("incident_report_drafts").update({ used_at: new Date().toISOString() }).eq("id", draft.id);
+    await fetch("https://discord.com/api/v10/webhooks/" + interaction.application_id + "/" + interaction.token + "/messages/@original", {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: "PDF V1 généré et publié dans le fil du ticket Discord.", components: [] }),
+    });
+  } catch (error) {
+    await fetch("https://discord.com/api/v10/webhooks/" + interaction.application_id + "/" + interaction.token + "/messages/@original", {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: "Échec de génération du PDF : " + String(error?.message || error), components: [] }),
+    });
+  }
+}
+
+async function buildIncidentPdf(fields: Record<string, string>, machine: string, damage: string): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  const regular = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const pageSize: [number, number] = [595.28, 841.89];
+  const margin = 52, maxWidth = pageSize[0] - margin * 2;
+  let page = pdf.addPage(pageSize), y = pageSize[1] - 58;
+  const clean = (value: string) => value.replace(/œ/g, "oe").replace(/Œ/g, "OE").replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/•/g, "-");
+  const addPage = () => { page = pdf.addPage(pageSize); y = pageSize[1] - 58; };
+  const write = (value: string, font = regular, size = 10.5, gap = 5) => {
+    const words = clean(value).split(/\s+/), lines: string[] = [];
+    let line = "";
+    for (const word of words) {
+      const candidate = line ? line + " " + word : word;
+      if (font.widthOfTextAtSize(candidate, size) > maxWidth && line) { lines.push(line); line = word; }
+      else line = candidate;
+    }
+    if (line) lines.push(line);
+    for (const text of lines) {
+      if (y < 62) addPage();
+      page.drawText(text, { x: margin, y, size, font });
+      y -= size + gap;
+    }
+  };
+  const field = (label: string, value: string) => write(label + " : " + value, regular, 10, 4);
+  write("AVIS D'INCIDENT — V1 DE TEST", bold, 16, 10);
+  field("Société", fields.company);
+  field("Téléphone", fields.phone);
+  field("À l'attention de", fields.attention);
+  field("N° de contrat", fields.contract);
+  field("Chantier", fields.worksite);
+  field("Rapport d'OT N°", fields.work_order);
+  field("Période", fields.period);
+  y -= 14;
+  write("Madame, Monsieur,", regular, 10.5, 6);
+  write("Au retour dans notre atelier du matériel ci-dessous, nous constatons que celui-ci a été endommagé.", regular, 10.5, 6);
+  write("N° de contrat : " + fields.contract + "    Période du : " + fields.period, regular, 10.5, 6);
+  write("Chantier : " + fields.worksite + "    Matériel : " + machine, regular, 10.5, 6);
+  y -= 6;
+  write("Les dégâts constatés sont :", bold, 10.5, 4);
+  write(damage, regular, 10.5, 6);
+  y -= 4;
+  write("Le matériel est tenu à votre disposition dans notre atelier de l'agence d'Ajaccio pour constatation des dommages.", regular, 10.5, 6);
+  write("Nous vous invitons à venir constater les faits dans un délai de cinq (5) jours ouvrés à compter de la date d'envoi du présent avis d'incident.", regular, 10.5, 6);
+  write("Passé ce délai, et sans retour de votre part, les dommages constatés seront réputés acceptés, et nous procéderons aux réparations nécessaires, qui vous seront facturées conformément à nos conditions générales et particulières de location.", regular, 10.5, 6);
+  write("Nous restons à votre disposition pour tous renseignements complémentaires, et vous prions d'agréer, Madame, Monsieur, nos sincères salutations.", regular, 10.5, 6);
+  return await pdf.save();
+}
+
+function modalFields(fields: Array<[string, string, number, boolean, string]>) {
+  return fields.map(([id, label, maxLength, required, placeholder]) => ({
+    type: 1, components: [{ type: 4, custom_id: id, label, style: 1, min_length: 1, max_length: maxLength, required, placeholder }],
+  }));
+}
+function readFields(rows: any[]): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const row of rows || []) for (const component of row.components || []) values[String(component.custom_id)] = String(component.value || "").trim();
+  return values;
+}
+function isTicketChannel(channelId: string, ticket: any): boolean {
+  const channel = String(channelId || "");
+  return channel === String(ticket.discord_thread_id || "") || channel === String(ticket.discord_channel_id || "");
+}
+function isUuid(value: string): boolean { return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value); }
+function ephemeral(content: string): Response { return json({ type: 4, data: { content, flags: 64 } }); }
+async function verifyDiscordRequest(publicKey: string, signature: string, timestamp: string, body: string): Promise<boolean> {
+  if (!/^[0-9a-f]{128}$/i.test(signature) || !/^[0-9a-f]{64}$/i.test(publicKey) || !/^\d+$/.test(timestamp)) return false;
+  const seconds = Number(timestamp);
+  if (!Number.isFinite(seconds) || Math.abs(Date.now() / 1000 - seconds) > 300) return false;
+  try {
+    const key = await crypto.subtle.importKey("raw", hexToBytes(publicKey), { name: "Ed25519" }, false, ["verify"]);
+    return await crypto.subtle.verify({ name: "Ed25519" }, key, hexToBytes(signature), new TextEncoder().encode(timestamp + body));
+  } catch { return false; }
+}
+function hexToBytes(hex: string): Uint8Array {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+}
