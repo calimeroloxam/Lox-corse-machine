@@ -8,7 +8,7 @@ Application web mobile de suivi des départs, retours et incidents de machines.
 - Authentification et base : Supabase Auth + PostgreSQL avec RLS.
 - Écritures métier : Edge Function `submit-operation-batch`.
 - Notifications : Edge Function `process-discord-jobs`.
-- Boutons de résolution Discord : Edge Function `discord-interactions`.
+- Boutons d'avis d'incident et de résolution Discord, génération du PDF V1 : Edge Function `discord-interactions`.
 - Photos : bucket privé Supabase Storage `machine-photos` (JPEG).
 
 Le navigateur utilise uniquement une clé **publishable**. La clé `service_role` / `sb_secret` reste exclusivement côté serveur.
@@ -31,7 +31,7 @@ Secret de configuration initiale uniquement :
 - `DISCORD_SETUP_SECRET`
 
 Optionnel :
-- `DISCORD_RESOLVE_ROLE_IDS` : IDs Discord séparés par des virgules. Si renseigné, seuls ces rôles peuvent clôturer un incident. Sinon, tout membre ayant accès au salon incident peut utiliser le bouton.
+- `DISCORD_RESOLVE_ROLE_IDS` : IDs Discord séparés par des virgules. Si renseigné, seuls ces rôles peuvent générer un avis PDF et clôturer un incident. Sinon, tout membre ayant accès au salon incident peut utiliser les boutons.
 
 Les salons texte attendus dans le serveur Discord sont exactement :
 - `départ`
@@ -82,6 +82,6 @@ Ne jamais placer de clé secrète Supabase ou de token Discord dans le frontend,
 4. L'administrateur associe cet identifiant au collaborateur.
 5. Le collaborateur se connecte et peut déclarer des départs/retours avec photos.
 6. La fonction serveur enregistre le lot et met les notifications Discord en file d'attente.
-7. Le worker publie les messages ; les incidents peuvent être clôturés depuis le bouton Discord.
+7. Le worker publie les messages ; les incidents peuvent être clôturés depuis Discord. Le bouton « Générer l'avis d'incident » ouvre un formulaire en deux étapes (limite de cinq champs par modal Discord), puis publie un PDF V1 dans le fil du ticket.\n\n### Avis d'incident PDF — V1 de test\n\n- Automatique depuis l'opération de retour : nom du matériel et commentaire des dégâts.\n- Saisie Discord : société, téléphone, à l'attention de, numéro de contrat, chantier, rapport d'OT et période (y compris les dates du contrat et la date de retour).\n- Le formulaire intermédiaire expire après 24 heures et ne peut être poursuivi que par l'opérateur qui l'a commencé.\n- Le document est volontairement une première version de démonstration ; sa rédaction et sa mise en page restent à valider et pourront évoluer.
 
 L'application doit être servie en HTTPS pour accéder à la caméra.
