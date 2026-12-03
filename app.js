@@ -73,9 +73,11 @@ function updateHomeActionLabels(){
  const nonLocation=movementCategory!=="location";
  const departLabel=nonLocation?"ARRIVER":"DÉPART";
  const retourLabel=nonLocation?"DÉPART":"RETOUR";
+ const departArrow=nonLocation?"↙":"↗";
+ const retourArrow=nonLocation?"↗":"↙";
  const departButton=$("departBtn"),retourButton=$("retourBtn");
- if(departButton){const label=departButton.querySelector("b");if(label)label.textContent=departLabel;}
- if(retourButton){const label=retourButton.querySelector("b");if(label)label.textContent=retourLabel;}
+ if(departButton){const label=departButton.querySelector("b"),arrow=departButton.querySelector("span");if(label)label.textContent=departLabel;if(arrow)arrow.textContent=departArrow;}
+ if(retourButton){const label=retourButton.querySelector("b"),arrow=retourButton.querySelector("span");if(label)label.textContent=retourLabel;if(arrow)arrow.textContent=retourArrow;}
 }
 function selectMovementCategory(button){
  if(!button)return;
