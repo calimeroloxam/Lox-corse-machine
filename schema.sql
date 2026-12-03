@@ -219,6 +219,8 @@ grant select on public.profiles, public.machines, public.devices, public.operati
   to authenticated;
 grant insert, update, delete on public.profiles, public.devices, public.machines,
   public.incident_tickets to authenticated;
+grant usage on schema public to authenticated;
+grant usage on schema storage to authenticated;
 grant select on storage.objects to authenticated;
 
 -- Edge Functions use the server-only service_role key. RLS is bypassed by
