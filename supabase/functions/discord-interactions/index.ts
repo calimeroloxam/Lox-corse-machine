@@ -108,7 +108,7 @@ Deno.serve(async (req: Request) => {
 
   if (interaction.type === 3 && action === "continent_email_send" && isUuid(id)) {
     const { data: operation, error: operationError } = await admin.from("operations")
-      .select("id,type,movement_category,email_requested,email_recipient,email_status,email_attempts,created_at,created_by,machines(name)")
+      .select("id,type,movement_category,email_requested,email_recipient,email_status,email_attempts,email_approved_at,created_at,created_by,machines(name)")
       .eq("id", id).maybeSingle();
     if (operationError || !operation) return ephemeral("Mouvement introuvable.");
     if (operation.movement_category !== "continent" || operation.email_requested !== true || !operation.email_recipient) {
@@ -120,17 +120,22 @@ Deno.serve(async (req: Request) => {
       return ephemeral("Ce bouton ne correspond pas au message officiel du mouvement.");
     }
     if (operation.email_status === "sent") return ephemeral("Cet e-mail a déjà été envoyé.");
-    if (!["pending_approval", "failed"].includes(operation.email_status)) {
+    const staleProcessing = operation.email_status === "processing" &&
+      operation.email_approved_at &&
+      Date.now() - new Date(operation.email_approved_at).getTime() > 5 * 60 * 1000;
+    if (!["pending_approval", "failed"].includes(operation.email_status) && !staleProcessing) {
       return ephemeral("L'envoi est déjà en cours ou n'est pas disponible.");
     }
     const attempts = Number(operation.email_attempts || 0);
-    const { data: claimed, error: claimError } = await admin.from("operations").update({
+    let claimQuery = admin.from("operations").update({
       email_status: "processing",
       email_attempts: attempts + 1,
       email_approved_by_discord_id: actorId,
       email_approved_at: new Date().toISOString(),
       email_last_error: null,
-    }).eq("id", id).in("email_status", ["pending_approval", "failed"]).select("id").maybeSingle();
+    }).eq("id", id).in("email_status", staleProcessing ? ["processing"] : ["pending_approval", "failed"]);
+    if (staleProcessing) claimQuery = claimQuery.lt("email_approved_at", new Date(Date.now() - 5 * 60 * 1000).toISOString());
+    const { data: claimed, error: claimError } = await claimQuery.select("id").maybeSingle();
     if (claimError || !claimed) return ephemeral("Un envoi est déjà en cours. Actualise le message dans quelques instants.");
     const task = sendContinentEmail(admin, token, operation, interaction);
     if (typeof EdgeRuntime !== "undefined" && EdgeRuntime.waitUntil) EdgeRuntime.waitUntil(task);
