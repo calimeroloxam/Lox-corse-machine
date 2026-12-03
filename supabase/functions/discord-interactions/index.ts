@@ -225,7 +225,7 @@ async function sendContinentEmail(admin: any, discordToken: string, operation: a
     const apiKey = Deno.env.get("RESEND_API_KEY");
     const senderAddress = Deno.env.get("RESEND_FROM_EMAIL") || "onboarding@resend.dev";
     if (!apiKey) throw new Error("Secret RESEND_API_KEY absent dans Supabase.");
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(senderAddress)) throw new Error("Adresse expéditeur RESEND_FROM_EMAIL invalide.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(senderAddress)) throw new Error("Adresse expéditeur RESEND_FROM_EMAIL invalide.");
 
     const { data: photos, error: photosError } = await admin.from("operation_photos")
       .select("storage_path,sort_order").eq("operation_id", operation.id).order("sort_order");
