@@ -241,6 +241,20 @@ Deno.serve(async (req: Request) => {
       throw new HttpError(400, "Une machine est présente plusieurs fois.");
     }
 
+    // Les noms sont saisis librement : on crée uniquement l'identifiant
+    // technique nécessaire aux relations départ/retour. Aucun catalogue à
+    // administrer ou à pré-enregistrer côté utilisateur.
+    const { error: machineUpsertError } = await admin
+      .from("machines")
+      .upsert(
+        names.map((name: string) => ({ name, created_by: user.id })),
+        { onConflict: "name", ignoreDuplicates: true },
+      );
+
+    if (machineUpsertError) {
+      throw new HttpError(500, "Enregistrement du nom de machine impossible.");
+    }
+
     const { data: machines, error: machinesError } = await admin
       .from("machines")
       .select("id, name")
@@ -259,7 +273,7 @@ Deno.serve(async (req: Request) => {
 
     for (let i = 0; i < names.length; i++) {
       if (!machineByName.has(normalizedNames[i])) {
-        throw new HttpError(404, `Machine introuvable : ${names[i]}.`);
+        throw new HttpError(500, `Préparation de la machine impossible : ${names[i]}.`);
       }
 
       const photos = body.items[i].photos;
