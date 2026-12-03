@@ -60,36 +60,48 @@ const cors = {
                                                         const departChannel = channels.find((c: any) => c.type === 0 && c.name === "départ" && !c.parent_id);
                                                             const retourChannel = channels.find((c: any) => c.type === 0 && c.name === "retour" && !c.parent_id);
                                                                 const incidentChannel = channels.find((c: any) => c.type === 0 && c.name === "incident");
-                                                                async function ensureCategory(name: string) {
-                                                                  let found = channels.find((c: any) => c.type === 4 && c.name === name);
-                                                                  if (!found) {
-                                                                    const response = await fetch("https://discord.com/api/v10/guilds/" + guildId + "/channels", {
-                                                                      method: "POST", headers: { ...discordHeaders, "Content-Type": "application/json" },
-                                                                      body: JSON.stringify({ name, type: 4 }),
-                                                                    });
-                                                                    if (!response.ok) throw new Error("Création de la catégorie Discord " + name + " impossible (" + response.status + "). Vérifie la permission Gérer les salons.");
-                                                                    found = await response.json(); channels.push(found);
+                                                                let interDepart: any = null, interRetour: any = null, continentDepart: any = null, continentRetour: any = null;
+                                                                try {
+  async function ensureCategory(name: string) {
+                                                                    let found = channels.find((c: any) => c.type === 4 && c.name === name);
+                                                                    if (!found) {
+                                                                      const response = await fetch("https://discord.com/api/v10/guilds/" + guildId + "/channels", {
+                                                                        method: "POST", headers: { ...discordHeaders, "Content-Type": "application/json" },
+                                                                        body: JSON.stringify({ name, type: 4 }),
+                                                                      });
+                                                                      if (!response.ok) throw new Error("Création de la catégorie Discord " + name + " impossible (" + response.status + "). Vérifie la permission Gérer les salons.");
+                                                                      found = await response.json(); channels.push(found);
+                                                                    }
+                                                                    return found.id;
                                                                   }
-                                                                  return found.id;
-                                                                }
-                                                                async function ensureChild(parentId: string, name: string, topic: string) {
-                                                                  let found = channels.find((c: any) => c.type === 0 && c.parent_id === parentId && c.name === name);
-                                                                  if (!found) {
-                                                                    const response = await fetch("https://discord.com/api/v10/guilds/" + guildId + "/channels", {
-                                                                      method: "POST", headers: { ...discordHeaders, "Content-Type": "application/json" },
-                                                                      body: JSON.stringify({ name, type: 0, parent_id: parentId, topic }),
-                                                                    });
-                                                                    if (!response.ok) throw new Error("Création du salon Discord " + name + " impossible (" + response.status + "). Vérifie la permission Gérer les salons.");
-                                                                    found = await response.json(); channels.push(found);
+                                                                  async function ensureChild(parentId: string, name: string, topic: string) {
+                                                                    let found = channels.find((c: any) => c.type === 0 && c.parent_id === parentId && c.name === name);
+                                                                    if (!found) {
+                                                                      const response = await fetch("https://discord.com/api/v10/guilds/" + guildId + "/channels", {
+                                                                        method: "POST", headers: { ...discordHeaders, "Content-Type": "application/json" },
+                                                                        body: JSON.stringify({ name, type: 0, parent_id: parentId, topic }),
+                                                                      });
+                                                                      if (!response.ok) throw new Error("Création du salon Discord " + name + " impossible (" + response.status + "). Vérifie la permission Gérer les salons.");
+                                                                      found = await response.json(); channels.push(found);
+                                                                    }
+                                                                    return found;
                                                                   }
-                                                                  return found;
+                                                                  const interCategoryId = await ensureCategory("Inter Agence");
+                                                                  const continentCategoryId = await ensureCategory("Continent");
+                                                                  const interDepart = await ensureChild(interCategoryId, "départ", "Départs Inter Agence");
+                                                                  const interRetour = await ensureChild(interCategoryId, "retour", "Réceptions Inter Agence");
+                                                                  const continentDepart = await ensureChild(continentCategoryId, "départ", "Départs Continent");
+                                                                  const continentRetour = await ensureChild(continentCategoryId, "retour", "Réceptions Continent");
+                                                                  
+                                                                  const interCategoryId = await ensureCategory("Inter Agence");
+                                                                  const continentCategoryId = await ensureCategory("Continent");
+                                                                  interDepart = await ensureChild(interCategoryId, "départ", "Départs Inter Agence");
+                                                                  interRetour = await ensureChild(interCategoryId, "retour", "Réceptions Inter Agence");
+                                                                  continentDepart = await ensureChild(continentCategoryId, "départ", "Départs Continent");
+                                                                  continentRetour = await ensureChild(continentCategoryId, "retour", "Réceptions Continent");
+                                                                } catch (categorySetupError) {
+                                                                  console.error("Initialisation des catégories de mouvements impossible:", categorySetupError);
                                                                 }
-                                                                const interCategoryId = await ensureCategory("Inter Agence");
-                                                                const continentCategoryId = await ensureCategory("Continent");
-                                                                const interDepart = await ensureChild(interCategoryId, "départ", "Départs Inter Agence");
-                                                                const interRetour = await ensureChild(interCategoryId, "retour", "Réceptions Inter Agence");
-                                                                const continentDepart = await ensureChild(continentCategoryId, "départ", "Départs Continent");
-                                                                const continentRetour = await ensureChild(continentCategoryId, "retour", "Réceptions Continent");
                                                                 if (!departChannel || !retourChannel || !incidentChannel) throw new Error("Un des salons #départ, #retour ou #incident est introuvable.");
 
                                                                         const { data: jobs, error: jobsError } = await admin.from("notification_jobs")
@@ -152,11 +164,13 @@ const cors = {
                                                                                                                                                                                                                                                                                                                               ].filter(Boolean).join("\n");
 
                                                                                                                                                                                                                                                                                                                                     if (!job.discord_message_id) {
-                                                                                                                                                                                                                                                                                                                                            const channelId = movementCategory === "location"
-                                                                                                                                                                                                                                                                                                                                                      ? (isReturn ? retourChannel.id : departChannel.id)
+                                                                                                                                                                                                                                                                                                                                            const targetChannel = movementCategory === "location"
+                                                                                                                                                                                                                                                                                                                                                      ? (isReturn ? retourChannel : departChannel)
                                                                                                                                                                                                                                                                                                                                                       : movementCategory === "inter_agence"
-                                                                                                                                                                                                                                                                                                                                                        ? (isReturn ? interRetour.id : interDepart.id)
-                                                                                                                                                                                                                                                                                                                                                        : (isReturn ? continentRetour.id : continentDepart.id);
+                                                                                                                                                                                                                                                                                                                                                        ? (isReturn ? interRetour : interDepart)
+                                                                                                                                                                                                                                                                                                                                                        : (isReturn ? continentRetour : continentDepart);
+                                                                                                                                                                                                                                                                                                                                                    if (!targetChannel) throw new Error("Salons Discord de la catégorie " + movementCategory + " indisponibles. Le bot doit pouvoir gérer les salons.");
+                                                                                                                                                                                                                                                                                                                                                    const channelId = targetChannel.id;
                                                                                                                                                                                                                                                                                                                                                     const emailComponents = movementCategory === "continent" && operation.email_requested === true && operation.email_status !== "sent"
                                                                                                                                                                                                                                                                                                                                                       ? [{ type: 1, components: [{ type: 2, style: 1, label: "Valider l’envoi du mail", custom_id: "continent_email_send:" + operation.id }] }]
                                                                                                                                                                                                                                                                                                                                                       : [];
