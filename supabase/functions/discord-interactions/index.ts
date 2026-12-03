@@ -45,6 +45,9 @@ const cors = {
                                                           if (!ticket.discord_channel_id || String(interaction.channel_id || "") !== ticket.discord_channel_id) {
                                                             return json({ type: 4, data: { content: "Ce bouton ne provient pas du salon incident autorisé.", flags: 64 } });
                                                           }
+                                                          if (!ticket.discord_message_id || String(interaction.message?.id || "") !== ticket.discord_message_id) {
+                                                            return json({ type: 4, data: { content: "Ce bouton ne correspond pas au message officiel de cet incident.", flags: 64 } });
+                                                          }
 
                                                           if (allowedRoleIds.length) {
                                                             const memberRoles = interaction.member?.roles || [];
