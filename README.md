@@ -80,7 +80,7 @@ Ne jamais placer de clé secrète Supabase ou de token Discord dans le frontend,
 2. L'administrateur crée le profil collaborateur dans l'application.
 3. Le téléphone ouvre l'application une première fois ; son identifiant d'installation est généré localement.
 4. L'administrateur associe cet identifiant au collaborateur.
-5. Le collaborateur se connecte et peut déclarer des départs/retours avec photos.
+5. Le collaborateur se connecte et peut déclarer des départs/retours avec photos. Un retour reste autorisé même si le départ n'a pas été enregistré dans l'application ; lorsqu'un départ ouvert existe, le retour y est automatiquement rattaché.
 6. La fonction serveur enregistre le lot et met les notifications Discord en file d'attente.
 7. Le worker publie les messages ; les incidents peuvent être clôturés depuis Discord. Le bouton « Générer l'avis d'incident » ouvre un formulaire en deux étapes (limite de cinq champs par modal Discord), puis publie un PDF V1 dans le fil du ticket.\n\n### Avis d'incident PDF — V1 de test\n\n- Automatique depuis l'opération de retour : nom du matériel et commentaire des dégâts.\n- Saisie Discord : société, téléphone, à l'attention de, numéro de contrat, chantier, rapport d'OT et période (y compris les dates du contrat et la date de retour).\n- Le formulaire intermédiaire expire après 24 heures et ne peut être poursuivi que par l'opérateur qui l'a commencé.\n- Le document est volontairement une première version de démonstration ; sa rédaction et sa mise en page restent à valider et pourront évoluer.
 
