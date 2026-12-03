@@ -103,12 +103,21 @@ Deno.serve(async (req: Request) => {
 
     if (
       !body ||
-      !body.request_id ||
+      typeof body.request_id !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.request_id) ||
       !["depart", "retour"].includes(body.type) ||
       !Array.isArray(body.items) ||
-      body.items.length === 0
+      body.items.length === 0 ||
+      body.items.length > 20
     ) {
       throw new HttpError(400, "Données de demande invalides.");
+    }
+
+    if (
+      typeof body.device_id !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i.test(body.device_id)
+    ) {
+      throw new HttpError(403, "Téléphone non reconnu. Demande une nouvelle attribution.");
     }
 
     const { data: profile, error: profileError } = await admin
@@ -119,6 +128,98 @@ Deno.serve(async (req: Request) => {
 
     if (profileError || !profile) {
       throw new HttpError(403, "Profil utilisateur introuvable.");
+    }
+
+    const { data: assignedDevice, error: deviceError } = await admin
+      .from("devices")
+      .select("id")
+      .eq("id", body.device_id)
+      .eq("assigned_user_id", user.id)
+      .eq("active", true)
+      .maybeSingle();
+
+    if (deviceError || !assignedDevice) {
+      throw new HttpError(403, "Ce téléphone n'est pas actif ou n'est pas attribué à ce compte.");
+    }
+
+    const { data: existingBatch, error: existingBatchError } = await admin
+      .from("operation_batches")
+      .select("id,created_by,status,created_at")
+      .eq("request_id", body.request_id)
+      .maybeSingle();
+
+    if (existingBatchError) {
+      throw new HttpError(500, "Vérification de la demande précédente impossible.");
+    }
+
+    if (existingBatch) {
+      if (existingBatch.created_by !== user.id) {
+        throw new HttpError(409, "Identifiant de demande déjà utilisé.");
+      }
+
+      if (existingBatch.status === "saved") {
+        return jsonResponse({
+          success: true,
+          batch_id: existingBatch.id,
+          operator: profile.display_name,
+          discord_status: "pending",
+          idempotent_replay: true,
+        });
+      }
+
+      const ageMs = Date.now() - new Date(existingBatch.created_at).getTime();
+      if (ageMs < 5 * 60 * 1000) {
+        throw new HttpError(409, "Cette demande est encore en cours de traitement. Réessaie dans quelques instants.");
+      }
+
+      const { data: staleOperations, error: staleOperationsError } = await admin
+        .from("operations")
+        .select("id")
+        .eq("batch_id", existingBatch.id);
+
+      if (staleOperationsError) {
+        throw new HttpError(500, "Nettoyage de la demande interrompue impossible.");
+      }
+
+      const staleIds = (staleOperations ?? []).map((operation: any) => operation.id);
+      if (staleIds.length) {
+        const { data: stalePhotos, error: stalePhotosError } = await admin
+          .from("operation_photos")
+          .select("storage_path")
+          .in("operation_id", staleIds);
+
+        if (stalePhotosError) {
+          throw new HttpError(500, "Nettoyage des photos interrompues impossible.");
+        }
+
+        const stalePaths = (stalePhotos ?? []).map((photo: any) => photo.storage_path);
+        if (stalePaths.length) {
+          const { error: removeError } = await admin.storage
+            .from("machine-photos")
+            .remove(stalePaths);
+          if (removeError) {
+            throw new HttpError(500, "Nettoyage des anciennes photos impossible.");
+          }
+        }
+
+        const { error: deleteOperationsError } = await admin
+          .from("operations")
+          .delete()
+          .eq("batch_id", existingBatch.id);
+
+        if (deleteOperationsError) {
+          throw new HttpError(500, "Suppression de la demande interrompue impossible.");
+        }
+      }
+
+      const { error: deleteBatchError } = await admin
+        .from("operation_batches")
+        .delete()
+        .eq("id", existingBatch.id);
+
+      if (deleteBatchError) {
+        throw new HttpError(500, "Réinitialisation de la demande impossible.");
+      }
     }
 
     const names = body.items.map((item: any) =>
@@ -162,8 +263,16 @@ Deno.serve(async (req: Request) => {
 
       const photos = body.items[i].photos;
 
-      if (!Array.isArray(photos)) {
-        throw new HttpError(400, `Photos invalides pour ${names[i]}.`);
+      if (!Array.isArray(photos) || photos.length === 0 || photos.length > 10) {
+        throw new HttpError(400, `Ajoute entre 1 et 10 photos pour ${names[i]}.`);
+      }
+
+      if (typeof body.items[i].flag !== "boolean") {
+        throw new HttpError(400, `Information invalide pour ${names[i]}.`);
+      }
+
+      if (body.items[i].flag && (typeof body.items[i].comment !== "string" || !body.items[i].comment.trim() || body.items[i].comment.length > 2000)) {
+        throw new HttpError(400, `Le commentaire est obligatoire (2 000 caractères maximum) pour ${names[i]}.`);
       }
 
       for (const photo of photos) {
@@ -188,7 +297,23 @@ Deno.serve(async (req: Request) => {
       console.error("Création lot:", batchError?.message);
 
       if (batchError?.code === "23505") {
-        throw new HttpError(409, "Cette demande a déjà été reçue.");
+        const { data: duplicateBatch } = await admin
+          .from("operation_batches")
+          .select("id,created_by,status")
+          .eq("request_id", body.request_id)
+          .maybeSingle();
+
+        if (duplicateBatch?.created_by === user.id && duplicateBatch.status === "saved") {
+          return jsonResponse({
+            success: true,
+            batch_id: duplicateBatch.id,
+            operator: profile.display_name,
+            discord_status: "pending",
+            idempotent_replay: true,
+          });
+        }
+
+        throw new HttpError(409, "Cette demande est déjà en cours de traitement.");
       }
 
       throw new HttpError(500, "Création du lot impossible.");
@@ -264,6 +389,9 @@ Deno.serve(async (req: Request) => {
 
       if (operationError || !operation) {
         console.error("Création opération:", operationError?.message);
+        if (operationError?.code === "23505") {
+          throw new HttpError(409, "Ce départ a déjà été clôturé par un autre retour.");
+        }
         throw new HttpError(500, "Création de l'opération impossible.");
       }
 
