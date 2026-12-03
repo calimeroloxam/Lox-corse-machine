@@ -1,0 +1,16 @@
+project_id = "hkudjkzhrhjgkuioasjr"
+
+[functions.submit-operation-batch]
+verify_jwt = true
+
+[functions.process-discord-jobs]
+verify_jwt = true
+
+[functions.discord-interactions]
+verify_jwt = false
+
+[functions.Setup-discord-channels]
+verify_jwt = true
+
+[functions.hyper-function]
+verify_jwt = true
