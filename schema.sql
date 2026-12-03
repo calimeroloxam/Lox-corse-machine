@@ -221,4 +221,14 @@ grant insert, update, delete on public.profiles, public.devices, public.machines
   public.incident_tickets to authenticated;
 grant select on storage.objects to authenticated;
 
+-- Edge Functions use the server-only service_role key. RLS is bypassed by
+-- that role, but PostgreSQL table privileges must still be granted explicitly.
+grant usage on schema public to service_role;
+grant all privileges on all tables in schema public to service_role;
+grant all privileges on all sequences in schema public to service_role;
+alter default privileges for role postgres in schema public
+  grant all privileges on tables to service_role;
+alter default privileges for role postgres in schema public
+  grant all privileges on sequences to service_role;
+
 drop function if exists public.is_app_admin();
