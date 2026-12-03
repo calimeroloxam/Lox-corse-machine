@@ -70,11 +70,11 @@ async function enterHome(){
 $("refresh").addEventListener("click",loadHistory);
 async function loadHistory(){
  if(!db||!user)return;
- const {data,error}=await db.from("operations").select("id,type,movement_category,email_status,email_recipient,created_at,comment,incident,machines(name)").order("created_at",{ascending:false}).limit(25);
+ const {data,error}=await db.from("operations").select("id,type,movement_category,email_status,email_recipient,email_sent_at,email_last_error,created_at,comment,incident,machines(name)").order("created_at",{ascending:false}).limit(25);
  if(error){$("history").innerHTML='<p class="muted">Historique indisponible.</p>';return}
  const categoryLabel={location:"Location",inter_agence:"Inter Agence",continent:"Continent"};
   const emailLabel={not_requested:"E-mail non demandé",pending_approval:"E-mail en attente de validation Discord",processing:"E-mail en cours",sent:"E-mail envoyé",failed:"Échec e-mail"};
-  $("history").innerHTML=(data||[]).length?(data||[]).map(o=>'<article class="history-item"><strong>'+escapeHtml(o.machines?.name||"Machine")+' · '+(o.type==="depart"?"DÉPART":"RÉCEPTION")+'</strong><p>'+escapeHtml(categoryLabel[o.movement_category]||"Location")+' · '+new Date(o.created_at).toLocaleString("fr-FR")+(o.incident?" · INCIDENT":"")+'</p>'+(o.movement_category==="continent"&&o.email_status!=="not_requested"?'<p>'+escapeHtml(emailLabel[o.email_status]||o.email_status)+' · '+escapeHtml(o.email_recipient||"")+'</p>':'')+'</article>').join(""):'<p class="muted">Aucune opération enregistrée.</p>';
+  $("history").innerHTML=(data||[]).length?(data||[]).map(o=>'<article class="history-item"><strong>'+escapeHtml(o.machines?.name||"Machine")+' · '+(o.type==="depart"?"DÉPART":"RÉCEPTION")+'</strong><p>'+escapeHtml(categoryLabel[o.movement_category]||"Location")+' · '+new Date(o.created_at).toLocaleString("fr-FR")+(o.incident?" · INCIDENT":"")+'</p>'+(o.movement_category==="continent"&&o.email_status!=="not_requested"?'<p>'+escapeHtml(emailLabel[o.email_status]||o.email_status)+' · '+escapeHtml(o.email_recipient||"")+(o.email_sent_at?' · '+new Date(o.email_sent_at).toLocaleString("fr-FR"):'')+(o.email_last_error?' · '+escapeHtml(o.email_last_error):'')+'</p>':'')+'</article>').join(""):'<p class="muted">Aucune opération enregistrée.</p>';
 }
 $("departBtn").addEventListener("click",()=>openGroup("depart"));
 $("retourBtn").addEventListener("click",()=>openGroup("retour"));
