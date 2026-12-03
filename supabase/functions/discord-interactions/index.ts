@@ -246,7 +246,7 @@ async function sendContinentEmail(admin: any, discordToken: string, operation: a
       : "Bonjour,\n\nNous vous confirmons avoir bien procédé au départ de la machine. Vous trouverez ci-joint les photos prises lors de son départ.\n\nCordialement.\n\nMerci de ne pas répondre à ce message : cette adresse est utilisée uniquement pour l'envoi de notifications automatiques.";
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" },
+      headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json", "Idempotency-Key": "continent-movement-" + operation.id },
       body: JSON.stringify({
         from: "Loxam – Agence Ajaccio <" + senderAddress + ">",
         to: [operation.email_recipient],
