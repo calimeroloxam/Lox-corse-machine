@@ -28,14 +28,11 @@ const cors = {
                                       const discordHeaders = { Authorization: "Bot " + token };
                                             try {
                                               // Backfill the new report button onto already-open incident messages.
-                                              const { data: ownIncidentOps } = await admin.from("operations")
-                                                .select("id").eq("created_by", userData.user.id).eq("type", "retour").eq("incident", true);
-                                              const ownOperationIds = (ownIncidentOps || []).map((item: any) => item.id);
-                                              if (ownOperationIds.length) {
-                                                const { data: openTickets } = await admin.from("incident_tickets")
-                                                  .select("id,discord_channel_id,discord_message_id")
-                                                  .in("operation_id", ownOperationIds).eq("status", "a_traiter")
-                                                  .not("discord_message_id", "is", null).limit(50);
+                                              // Backfill the report action onto all existing open incident messages.
+                                              const { data: openTickets } = await admin.from("incident_tickets")
+                                                .select("id,discord_channel_id,discord_message_id")
+                                                .eq("status", "a_traiter")
+                                                .not("discord_message_id", "is", null).limit(50);
                                                 for (const oldTicket of openTickets || []) {
                                                   if (!oldTicket.discord_channel_id || !oldTicket.discord_message_id) continue;
                                                   const messageUrl = "https://discord.com/api/v10/channels/" + oldTicket.discord_channel_id + "/messages/" + oldTicket.discord_message_id;
