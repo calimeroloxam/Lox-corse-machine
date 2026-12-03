@@ -52,7 +52,6 @@ const cors = {
                                                     });
                                                   }
                                                 }
-                                              }
                                               } catch (_backfillError) { /* Existing tickets remain usable; notification processing continues. */ }
                                         try {
                                             const channelsResponse = await fetch("https://discord.com/api/v10/guilds/" + guildId + "/channels", { headers: discordHeaders });
