@@ -113,6 +113,22 @@ Deno.serve(async (req: Request) => {
       throw new HttpError(400, "Données de demande invalides.");
     }
 
+    const movementCategory = body.movement_category || "location";
+    if (!["location", "inter_agence", "continent"].includes(movementCategory)) {
+      throw new HttpError(400, "Catégorie de mouvement invalide.");
+    }
+    const emailRequested = movementCategory === "continent" && body.email_requested === true;
+    const emailRecipient = emailRequested ? String(body.email_recipient || "").trim() : null;
+    if (body.email_requested === true && movementCategory !== "continent") {
+      throw new HttpError(400, "L'envoi par e-mail est réservé aux mouvements Continent.");
+    }
+    if (emailRequested && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRecipient || "") || (emailRecipient || "").length > 254)) {
+      throw new HttpError(400, "Adresse e-mail destinataire invalide.");
+    }
+    if (movementCategory !== "location" && body.items.some((item: any) => item.flag === true)) {
+      throw new HttpError(400, "Les incidents ne sont pas disponibles pour les mouvements Inter Agence et Continent.");
+    }
+
     if (
       typeof body.device_id !== "string" ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.device_id)
@@ -306,6 +322,7 @@ Deno.serve(async (req: Request) => {
       .insert({
         request_id: body.request_id,
         type: body.type,
+        movement_category: movementCategory,
         created_by: user.id,
         status: "processing",
       })
@@ -351,6 +368,7 @@ Deno.serve(async (req: Request) => {
           .from("operations")
           .select("id")
           .eq("machine_id", machine.id)
+          .eq("movement_category", movementCategory)
           .eq("type", "depart")
           .order("created_at", { ascending: false })
           .limit(50);
@@ -363,6 +381,7 @@ Deno.serve(async (req: Request) => {
           .from("operations")
           .select("linked_departure_id")
           .eq("machine_id", machine.id)
+          .eq("movement_category", movementCategory)
           .eq("type", "retour")
           .not("linked_departure_id", "is", null);
 
@@ -385,14 +404,18 @@ Deno.serve(async (req: Request) => {
       }
 
       const isIncident =
-        body.type === "retour" && item.flag === true;
+        movementCategory === "location" && body.type === "retour" && item.flag === true;
 
       const { data: operation, error: operationError } = await admin
         .from("operations")
         .insert({
           machine_id: machine.id,
           type: body.type,
-          info_yes: body.type === "depart" && item.flag === true,
+          movement_category: movementCategory,
+          email_requested: emailRequested,
+          email_recipient: emailRecipient,
+          email_status: emailRequested ? "pending_approval" : "not_requested",
+          info_yes: movementCategory === "location" && body.type === "depart" && item.flag === true,
           incident: isIncident,
           comment: item.flag === true
             ? String(item.comment ?? "").trim()
