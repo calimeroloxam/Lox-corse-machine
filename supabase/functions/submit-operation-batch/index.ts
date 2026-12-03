@@ -1,0 +1,391 @@
+
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "HttpError";
+  }
+}
+
+function jsonResponse(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      ...corsHeaders,
+      "Content-Type": "application/json",
+    },
+  });
+}
+
+function decodeBase64(value: string): Uint8Array {
+  const cleaned = value.replace(/^data:image\/jpeg;base64,/, "");
+  const binary = atob(cleaned);
+  const bytes = new Uint8Array(binary.length);
+
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+
+  return bytes;
+}
+
+function isJpeg(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 3 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff
+  );
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+
+  if (req.method !== "POST") {
+    return jsonResponse({ error: "Méthode non autorisée." }, 405);
+  }
+
+  let admin: ReturnType<typeof createClient> | null = null;
+  let batchId: string | null = null;
+  const uploadedPaths: string[] = [];
+
+  try {
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+
+    if (!supabaseUrl || !serviceRoleKey || !anonKey) {
+      throw new HttpError(500, "Configuration Supabase manquante.");
+    }
+
+    const authorization = req.headers.get("Authorization");
+
+    if (!authorization) {
+      throw new HttpError(401, "Authentification nécessaire.");
+    }
+
+    const authClient = createClient(supabaseUrl, anonKey, {
+      global: {
+        headers: { Authorization: authorization },
+      },
+    });
+
+    admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    });
+
+    const {
+      data: { user },
+      error: authError,
+    } = await authClient.auth.getUser();
+
+    if (authError || !user) {
+      throw new HttpError(401, "Session invalide.");
+    }
+
+    const body = await req.json();
+
+    if (
+      !body ||
+      !body.request_id ||
+      !["depart", "retour"].includes(body.type) ||
+      !Array.isArray(body.items) ||
+      body.items.length === 0
+    ) {
+      throw new HttpError(400, "Données de demande invalides.");
+    }
+
+    const { data: profile, error: profileError } = await admin
+      .from("profiles")
+      .select("display_name")
+      .eq("user_id", user.id)
+      .single();
+
+    if (profileError || !profile) {
+      throw new HttpError(403, "Profil utilisateur introuvable.");
+    }
+
+    const names = body.items.map((item: any) =>
+      typeof item.machine_name === "string"
+        ? item.machine_name.trim()
+        : ""
+    );
+
+    if (names.some((name: string) => !name)) {
+      throw new HttpError(400, "Nom de machine invalide.");
+    }
+
+    const normalizedNames = names.map((name: string) =>
+      name.toLowerCase()
+    );
+
+    if (new Set(normalizedNames).size !== normalizedNames.length) {
+      throw new HttpError(400, "Une machine est présente plusieurs fois.");
+    }
+
+    const { data: machines, error: machinesError } = await admin
+      .from("machines")
+      .select("id, name")
+      .in("name", names);
+
+    if (machinesError || !machines) {
+      throw new HttpError(500, "Recherche des machines impossible.");
+    }
+
+    const machineByName = new Map(
+      machines.map((machine: any) => [
+        machine.name.trim().toLowerCase(),
+        machine,
+      ]),
+    );
+
+    for (let i = 0; i < names.length; i++) {
+      if (!machineByName.has(normalizedNames[i])) {
+        throw new HttpError(404, `Machine introuvable : ${names[i]}.`);
+      }
+
+      const photos = body.items[i].photos;
+
+      if (!Array.isArray(photos)) {
+        throw new HttpError(400, `Photos invalides pour ${names[i]}.`);
+      }
+
+      for (const photo of photos) {
+        if (typeof photo !== "string" || photo.length < 20) {
+          throw new HttpError(400, `Photo invalide pour ${names[i]}.`);
+        }
+      }
+    }
+
+    const { data: batch, error: batchError } = await admin
+      .from("operation_batches")
+      .insert({
+        request_id: body.request_id,
+        type: body.type,
+        created_by: user.id,
+        status: "processing",
+      })
+      .select("id")
+      .single();
+
+    if (batchError || !batch) {
+      console.error("Création lot:", batchError?.message);
+
+      if (batchError?.code === "23505") {
+        throw new HttpError(409, "Cette demande a déjà été reçue.");
+      }
+
+      throw new HttpError(500, "Création du lot impossible.");
+    }
+
+    batchId = batch.id;
+
+    for (let i = 0; i < body.items.length; i++) {
+      const item = body.items[i];
+      const machine: any = machineByName.get(normalizedNames[i]);
+
+      let linkedDepartureId: string | null = null;
+
+      if (body.type === "retour") {
+        const { data: departures, error: departureError } = await admin
+          .from("operations")
+          .select("id")
+          .eq("machine_id", machine.id)
+          .eq("type", "depart")
+          .order("created_at", { ascending: false })
+          .limit(50);
+
+        if (departureError) {
+          throw new HttpError(500, "Vérification des départs impossible.");
+        }
+
+        const { data: returns, error: returnError } = await admin
+          .from("operations")
+          .select("linked_departure_id")
+          .eq("machine_id", machine.id)
+          .eq("type", "retour")
+          .not("linked_departure_id", "is", null);
+
+        if (returnError) {
+          throw new HttpError(500, "Vérification des retours impossible.");
+        }
+
+        const closed = new Set(
+          (returns ?? []).map((row: any) => row.linked_departure_id),
+        );
+
+        linkedDepartureId =
+          departures?.find((departure: any) => !closed.has(departure.id))?.id ??
+          null;
+
+        if (!linkedDepartureId) {
+          throw new HttpError(
+            409,
+            `Aucun départ ouvert pour ${names[i]}.`,
+          );
+        }
+      }
+
+      const isIncident =
+        body.type === "retour" && item.flag === true;
+
+      const { data: operation, error: operationError } = await admin
+        .from("operations")
+        .insert({
+          machine_id: machine.id,
+          type: body.type,
+          info_yes: body.type === "depart" && item.flag === true,
+          incident: isIncident,
+          comment: item.flag === true
+            ? String(item.comment ?? "").trim()
+            : null,
+          linked_departure_id: linkedDepartureId,
+          created_by: user.id,
+          batch_id: batchId,
+        })
+        .select("id")
+        .single();
+
+      if (operationError || !operation) {
+        console.error("Création opération:", operationError?.message);
+        throw new HttpError(500, "Création de l'opération impossible.");
+      }
+
+      for (let photoIndex = 0; photoIndex < item.photos.length; photoIndex++) {
+        let bytes: Uint8Array;
+
+        try {
+          bytes = decodeBase64(item.photos[photoIndex]);
+        } catch {
+          throw new HttpError(400, `Photo illisible pour ${names[i]}.`);
+        }
+
+        if (bytes.byteLength > 5_000_000 || !isJpeg(bytes)) {
+          throw new HttpError(400, "Photo invalide ou trop volumineuse.");
+        }
+
+        const path = `${operation.id}/${crypto.randomUUID()}.jpg`;
+
+        const { error: uploadError } = await admin.storage
+          .from("machine-photos")
+          .upload(path, bytes, {
+            contentType: "image/jpeg",
+            upsert: false,
+          });
+
+        if (uploadError) {
+          throw new HttpError(500, "Stockage d'une photo impossible.");
+        }
+
+        uploadedPaths.push(path);
+
+        const { error: photoError } = await admin
+          .from("operation_photos")
+          .insert({
+            operation_id: operation.id,
+            storage_path: path,
+            sort_order: photoIndex + 1,
+          });
+
+        if (photoError) {
+          throw new HttpError(500, "Enregistrement d'une photo impossible.");
+        }
+      }
+
+      if (isIncident) {
+        const { error: ticketError } = await admin
+          .from("incident_tickets")
+          .insert({ operation_id: operation.id });
+
+        if (ticketError) {
+          throw new HttpError(500, "Création du ticket incident impossible.");
+        }
+      }
+
+      const { error: jobError } = await admin
+        .from("notification_jobs")
+        .insert({
+          operation_id: operation.id,
+          channel: "discord",
+          status: "pending",
+        });
+
+      if (jobError) {
+        throw new HttpError(500, "Création de la notification impossible.");
+      }
+    }
+
+    const { error: finishError } = await admin
+      .from("operation_batches")
+      .update({ status: "saved" })
+      .eq("id", batchId);
+
+    if (finishError) {
+      throw new HttpError(500, "Finalisation du lot impossible.");
+    }
+
+    return jsonResponse({
+      success: true,
+      batch_id: batchId,
+      operator: profile.display_name,
+      discord_status: "pending",
+    });
+  } catch (error) {
+    if (admin && uploadedPaths.length > 0) {
+      const { error: storageError } = await admin.storage
+        .from("machine-photos")
+        .remove(uploadedPaths);
+
+      if (storageError) {
+        console.error("Nettoyage Storage:", storageError.message);
+      }
+    }
+
+    if (admin && batchId) {
+      const { error: operationsError } = await admin
+        .from("operations")
+        .delete()
+        .eq("batch_id", batchId);
+
+      if (operationsError) {
+        console.error("Nettoyage opérations:", operationsError.message);
+      } else {
+        const { error: batchCleanupError } = await admin
+          .from("operation_batches")
+          .delete()
+          .eq("id", batchId);
+
+        if (batchCleanupError) {
+          console.error("Nettoyage lot:", batchCleanupError.message);
+        }
+      }
+    }
+
+    if (error instanceof HttpError) {
+      return jsonResponse({ error: error.message }, error.status);
+    }
+
+    console.error("submit-operation-batch:", error);
+
+    return jsonResponse(
+      { error: "Une erreur inattendue est survenue." },
+      500,
+    );
+  }
+});
