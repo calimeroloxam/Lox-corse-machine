@@ -26,35 +26,37 @@ const cors = {
 
                                     const admin = createClient(url, service, { auth: { persistSession: false } });
                                       const discordHeaders = { Authorization: "Bot " + token };
-                                            // Backfill the new report button onto already-open incident messages.
-                                            const { data: ownIncidentOps } = await admin.from("operations")
-                                              .select("id").eq("created_by", userData.user.id).eq("type", "retour").eq("incident", true);
-                                            const ownOperationIds = (ownIncidentOps || []).map((item: any) => item.id);
-                                            if (ownOperationIds.length) {
-                                              const { data: openTickets } = await admin.from("incident_tickets")
-                                                .select("id,discord_channel_id,discord_message_id")
-                                                .in("operation_id", ownOperationIds).eq("status", "a_traiter")
-                                                .not("discord_message_id", "is", null).limit(50);
-                                              for (const oldTicket of openTickets || []) {
-                                                if (!oldTicket.discord_channel_id || !oldTicket.discord_message_id) continue;
-                                                const messageUrl = "https://discord.com/api/v10/channels/" + oldTicket.discord_channel_id + "/messages/" + oldTicket.discord_message_id;
-                                                const currentMessage = await fetch(messageUrl, { headers: discordHeaders });
-                                                if (!currentMessage.ok) continue;
-                                                const currentData = await currentMessage.json();
-                                                const hasReportButton = (currentData.components || []).some((row: any) =>
-                                                  (row.components || []).some((button: any) => button.custom_id === "incident_report_start:" + oldTicket.id));
-                                                if (!hasReportButton) {
-                                                  await fetch(messageUrl, {
-                                                    method: "PATCH",
-                                                    headers: { ...discordHeaders, "Content-Type": "application/json" },
-                                                    body: JSON.stringify({ components: [{ type: 1, components: [
-                                                      { type: 2, style: 1, label: "Générer l’avis d’incident", custom_id: "incident_report_start:" + oldTicket.id },
-                                                      { type: 2, style: 3, label: "Marquer résolu", custom_id: "incident_resolve:" + oldTicket.id },
-                                                    ] }] }),
-                                                  });
+                                            try {
+                                              // Backfill the new report button onto already-open incident messages.
+                                              const { data: ownIncidentOps } = await admin.from("operations")
+                                                .select("id").eq("created_by", userData.user.id).eq("type", "retour").eq("incident", true);
+                                              const ownOperationIds = (ownIncidentOps || []).map((item: any) => item.id);
+                                              if (ownOperationIds.length) {
+                                                const { data: openTickets } = await admin.from("incident_tickets")
+                                                  .select("id,discord_channel_id,discord_message_id")
+                                                  .in("operation_id", ownOperationIds).eq("status", "a_traiter")
+                                                  .not("discord_message_id", "is", null).limit(50);
+                                                for (const oldTicket of openTickets || []) {
+                                                  if (!oldTicket.discord_channel_id || !oldTicket.discord_message_id) continue;
+                                                  const messageUrl = "https://discord.com/api/v10/channels/" + oldTicket.discord_channel_id + "/messages/" + oldTicket.discord_message_id;
+                                                  const currentMessage = await fetch(messageUrl, { headers: discordHeaders });
+                                                  if (!currentMessage.ok) continue;
+                                                  const currentData = await currentMessage.json();
+                                                  const hasReportButton = (currentData.components || []).some((row: any) =>
+                                                    (row.components || []).some((button: any) => button.custom_id === "incident_report_start:" + oldTicket.id));
+                                                  if (!hasReportButton) {
+                                                    await fetch(messageUrl, {
+                                                      method: "PATCH",
+                                                      headers: { ...discordHeaders, "Content-Type": "application/json" },
+                                                      body: JSON.stringify({ components: [{ type: 1, components: [
+                                                        { type: 2, style: 1, label: "Générer l’avis d’incident", custom_id: "incident_report_start:" + oldTicket.id },
+                                                        { type: 2, style: 3, label: "Marquer résolu", custom_id: "incident_resolve:" + oldTicket.id },
+                                                      ] }] }),
+                                                    });
+                                                  }
                                                 }
                                               }
-                                            }
+                                              } catch (_backfillError) { /* Existing tickets remain usable; notification processing continues. */ }
                                         try {
                                             const channelsResponse = await fetch("https://discord.com/api/v10/guilds/" + guildId + "/channels", { headers: discordHeaders });
                                                 if (!channelsResponse.ok) throw new Error("Impossible de lire les salons Discord (" + channelsResponse.status + ").");
