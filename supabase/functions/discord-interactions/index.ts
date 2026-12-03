@@ -106,6 +106,38 @@ Deno.serve(async (req: Request) => {
     return json({ type: 5, data: { flags: 64 } });
   }
 
+  if (interaction.type === 3 && action === "continent_email_send" && isUuid(id)) {
+    const { data: operation, error: operationError } = await admin.from("operations")
+      .select("id,type,movement_category,email_requested,email_recipient,email_status,email_attempts,created_at,created_by,machines(name)")
+      .eq("id", id).maybeSingle();
+    if (operationError || !operation) return ephemeral("Mouvement introuvable.");
+    if (operation.movement_category !== "continent" || operation.email_requested !== true || !operation.email_recipient) {
+      return ephemeral("Cet envoi e-mail n'est pas autorisé pour ce mouvement.");
+    }
+    const { data: notification, error: notificationError } = await admin.from("notification_jobs")
+      .select("discord_message_id").eq("operation_id", id).eq("channel", "discord").maybeSingle();
+    if (notificationError || !notification || String(notification.discord_message_id || "") !== String(interaction.message?.id || "")) {
+      return ephemeral("Ce bouton ne correspond pas au message officiel du mouvement.");
+    }
+    if (operation.email_status === "sent") return ephemeral("Cet e-mail a déjà été envoyé.");
+    if (!["pending_approval", "failed"].includes(operation.email_status)) {
+      return ephemeral("L'envoi est déjà en cours ou n'est pas disponible.");
+    }
+    const attempts = Number(operation.email_attempts || 0);
+    const { data: claimed, error: claimError } = await admin.from("operations").update({
+      email_status: "processing",
+      email_attempts: attempts + 1,
+      email_approved_by_discord_id: actorId,
+      email_approved_at: new Date().toISOString(),
+      email_last_error: null,
+    }).eq("id", id).in("email_status", ["pending_approval", "failed"]).select("id").maybeSingle();
+    if (claimError || !claimed) return ephemeral("Un envoi est déjà en cours. Actualise le message dans quelques instants.");
+    const task = sendContinentEmail(admin, token, operation, interaction);
+    if (typeof EdgeRuntime !== "undefined" && EdgeRuntime.waitUntil) EdgeRuntime.waitUntil(task);
+    else await task;
+    return json({ type: 6 });
+  }
+
   if (interaction.type === 3 && action === "incident_resolve" && isUuid(id)) {
     const { data: ticket, error } = await admin.from("incident_tickets")
       .select("id,status,discord_thread_id,discord_channel_id,discord_message_id").eq("id", id).maybeSingle();
@@ -170,6 +202,82 @@ async function generateAndSendReport(admin: any, token: string, draft: any, tick
       body: JSON.stringify({ content: "Échec de génération du PDF : " + String(error?.message || error), components: [] }),
     });
   }
+}
+
+async function sendContinentEmail(admin: any, discordToken: string, operation: any, interaction: any) {
+  const updateDiscord = async (content: string, disableButton: boolean) => {
+    const components = (interaction.message?.components || []).map((row: any) => ({
+      ...row,
+      components: (row.components || []).map((button: any) => ({ ...button, disabled: disableButton })),
+    }));
+    await fetch("https://discord.com/api/v10/webhooks/" + interaction.application_id + "/" + interaction.token + "/messages/@original", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content, components }),
+    });
+  };
+  try {
+    const apiKey = Deno.env.get("RESEND_API_KEY");
+    const senderAddress = Deno.env.get("RESEND_FROM_EMAIL") || "onboarding@resend.dev";
+    if (!apiKey) throw new Error("Secret RESEND_API_KEY absent dans Supabase.");
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(senderAddress)) throw new Error("Adresse expéditeur RESEND_FROM_EMAIL invalide.");
+
+    const { data: photos, error: photosError } = await admin.from("operation_photos")
+      .select("storage_path,sort_order").eq("operation_id", operation.id).order("sort_order");
+    if (photosError || !photos?.length) throw new Error("Aucune photo disponible pour ce mouvement.");
+    const attachments = [];
+    let totalBytes = 0;
+    for (let i = 0; i < photos.length; i++) {
+      const { data: blob, error } = await admin.storage.from("machine-photos").download(photos[i].storage_path);
+      if (error || !blob) throw new Error("Téléchargement d'une photo impossible.");
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      totalBytes += bytes.byteLength;
+      if (totalBytes > 20 * 1024 * 1024) throw new Error("Les photos dépassent la limite de 20 Mo pour un e-mail.");
+      attachments.push({
+        filename: "photo-" + (i + 1) + ".jpg",
+        content: bytesToBase64(bytes),
+      });
+    }
+    const machine = String(operation.machines?.name || "Machine");
+    const isReturn = operation.type === "retour";
+    const subject = (isReturn ? "Réception" : "Départ") + " de la machine " + machine + " — Loxam Agence Ajaccio";
+    const message = isReturn
+      ? "Bonjour,\n\nNous vous confirmons avoir bien réceptionné la machine. Vous trouverez ci-joint les photos prises à son arrivée.\n\nCordialement.\n\nMerci de ne pas répondre à ce message : cette adresse est utilisée uniquement pour l'envoi de notifications automatiques."
+      : "Bonjour,\n\nNous vous confirmons avoir bien procédé au départ de la machine. Vous trouverez ci-joint les photos prises lors de son départ.\n\nCordialement.\n\nMerci de ne pas répondre à ce message : cette adresse est utilisée uniquement pour l'envoi de notifications automatiques.";
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: "Loxam – Agence Ajaccio <" + senderAddress + ">",
+        to: [operation.email_recipient],
+        subject,
+        text: message,
+        attachments,
+      }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error("Resend (" + response.status + ") : " + String(result.message || result.name || "envoi refusé").slice(0, 300));
+    const { error: saveError } = await admin.from("operations").update({
+      email_status: "sent", email_sent_at: new Date().toISOString(), email_last_error: null,
+    }).eq("id", operation.id).eq("email_status", "processing");
+    if (saveError) throw new Error("E-mail transmis par Resend, mais statut non actualisé dans Supabase.");
+    const original = String(interaction.message?.content || "");
+    await updateDiscord(original + "\n\n📧 **Mail envoyé** à " + operation.email_recipient + " · " + new Date().toLocaleString("fr-FR", { timeZone: "Europe/Paris" }), true);
+  } catch (error) {
+    const message = String(error?.message || error).slice(0, 800);
+    await admin.from("operations").update({ email_status: "failed", email_last_error: message }).eq("id", operation.id).eq("email_status", "processing");
+    const original = String(interaction.message?.content || "");
+    await updateDiscord(original + "\n\n⚠️ **Échec de l'e-mail** : " + message + "\nLe bouton reste disponible pour réessayer.", false);
+  }
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + chunkSize, bytes.length)));
+  }
+  return btoa(binary);
 }
 
 async function buildIncidentPdf(fields: Record<string, string>, machine: string, damage: string): Promise<Uint8Array> {
