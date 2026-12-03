@@ -378,12 +378,10 @@ Deno.serve(async (req: Request) => {
           departures?.find((departure: any) => !closed.has(departure.id))?.id ??
           null;
 
-        if (!linkedDepartureId) {
-          throw new HttpError(
-            409,
-            `Aucun départ ouvert pour ${names[i]}.`,
-          );
-        }
+        // Un retour peut être enregistré même si le départ n'a pas été
+        // suivi dans l'application (mise en place ou historique externe).
+        // Dans ce cas, linked_departure_id reste null ; aucun faux départ
+        // n'est créé et le retour reste consultable dans l'historique machine.
       }
 
       const isIncident =
