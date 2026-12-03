@@ -26,7 +26,7 @@
     </section>
     <section id="login" class="panel hidden">
       <h1>Connexion</h1>
-      <label>Adresse e-mail<input id="email" type="email" autocomplete="username"></label>
+      <label>Identifiant ou e-mail<input id="email" type="text" autocomplete="username" placeholder="pierre"></label>
       <label>Mot de passe<input id="password" type="password" autocomplete="current-password"></label>
       <button id="loginBtn" class="primary">Se connecter</button>
       <p id="loginError" class="error"></p>
@@ -52,10 +52,16 @@
     </section>
     <section id="admin" class="hidden">
       <button id="adminBack" class="link">← Accueil</button>
-      <div class="welcome"><span class="eyebrow">RESPONSABLE</span><h1>Gestion des téléphones</h1><p class="muted">Identifiant à récupérer sur chaque téléphone avant attribution.</p></div>
-      <section class="panel"><h2>Ajouter un collaborateur</h2><label>Identifiant utilisateur Supabase<input id="profileUid" placeholder="UUID de Authentication → Users"></label><label>Nom affiché<input id="profileName" placeholder="Prénom et nom"></label><button id="addProfile" class="primary">Créer le profil</button><p id="profileMessage" class="error"></p></section>
-      <section class="panel"><h2>Attribuer un téléphone</h2><label>Identifiant du téléphone<input id="installId" placeholder="UUID du téléphone"></label><label>Collaborateur<select id="deviceUser"><option value="">Choisir un collaborateur</option></select></label><label>Nom du téléphone<input id="deviceLabel" placeholder="Téléphone atelier"></label><button id="assignDevice" class="primary">Enregistrer l’attribution</button><p id="adminMessage" class="error"></p></section>
-      <section class="panel"><h2>Téléphones enregistrés</h2><div id="deviceList" class="history"></div></section>
+      <div class="welcome"><span class="eyebrow">RESPONSABLE</span><h1>Gérer les utilisateurs</h1><p class="muted">Crée les identifiants des opérateurs. Leur téléphone sera associé automatiquement à leur première connexion.</p></div>
+      <section class="panel">
+        <h2>Créer utilisateur</h2>
+        <label>Identifiant<input id="operatorUsername" type="text" autocomplete="off" placeholder="pierre"></label>
+        <label>Nom affiché<input id="operatorDisplayName" type="text" autocomplete="name" placeholder="Pierre"></label>
+        <label>Mot de passe<input id="operatorPassword" type="password" autocomplete="new-password" placeholder="10 caractères minimum"></label>
+        <button id="createOperator" class="primary">Créer utilisateur</button>
+        <p id="operatorMessage" class="error"></p>
+      </section>
+      <section class="panel"><h2>Utilisateurs enregistrés</h2><div id="operatorList" class="history"></div></section>
     </section>
     <section id="operation" class="hidden">
       <button id="back" class="link">← Accueil</button>
@@ -79,6 +85,6 @@
   </main>
   <div id="toast" class="toast hidden" role="status"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
- <script src="./app.js?v=20261203n"></script>
+ <script src="./app.js?v=20261203o"></script>
 </body>
 </html>
