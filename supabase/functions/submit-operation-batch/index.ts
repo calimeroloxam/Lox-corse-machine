@@ -222,14 +222,15 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    let totalPhotoChars = 0;
     const names = body.items.map((item: any) =>
       typeof item.machine_name === "string"
         ? item.machine_name.trim()
         : ""
     );
 
-    if (names.some((name: string) => !name)) {
-      throw new HttpError(400, "Nom de machine invalide.");
+    if (names.some((name: string) => !name || name.length > 120)) {
+      throw new HttpError(400, "Nom de machine invalide (120 caractères maximum).");
     }
 
     const normalizedNames = names.map((name: string) =>
@@ -278,6 +279,10 @@ Deno.serve(async (req: Request) => {
       for (const photo of photos) {
         if (typeof photo !== "string" || photo.length < 20) {
           throw new HttpError(400, `Photo invalide pour ${names[i]}.`);
+        }
+        totalPhotoChars += photo.length;
+        if (totalPhotoChars > 5_000_000) {
+          throw new HttpError(413, "Le groupe de photos est trop volumineux. Réduis le nombre ou la taille des photos.");
         }
       }
     }
