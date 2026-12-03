@@ -61,7 +61,7 @@ async function enterHome(){
  profile=p;
  const {data:d,error:de}=await db.from("devices").select("id,active,label").eq("installation_id",getDeviceId()).eq("assigned_user_id",user.id).maybeSingle();
  if(de)throw new Error("Vérification du téléphone impossible : "+de.message);
- if(!d||!d.active){device=null;show("home");$("operatorName").textContent="Connecté : "+profile.display_name;$("adminBtn").classList.toggle("hidden",profile.role!=="admin");$("historyPanel").classList.add("hidden");return}
+ if(!d||!d.active){device=null;show("home");$("operatorName").textContent="Connecté : "+profile.display_name+" · Téléphone non attribué. Identifiant : "+getDeviceId();$("adminBtn").classList.toggle("hidden",profile.role!=="admin");$("historyPanel").classList.add("hidden");return}
  device=d;
  $("operatorName").textContent="Connecté : "+profile.display_name; $("adminBtn").classList.toggle("hidden",profile.role!=="admin");
  show("home");$("historyPanel").classList.add("hidden");$("historyToggle").setAttribute("aria-expanded","false");
