@@ -36,6 +36,7 @@
     <section id="home" class="hidden">
       <div class="welcome"><span class="eyebrow">ESPACE OPÉRATEUR</span><h1>Que souhaitez-vous faire ?</h1><p id="operatorName" class="muted"></p></div>
       <button id="adminBtn" class="secondary hidden">Gestion des téléphones</button>
+      <section class="panel"><label>Type de mouvement<select id="movementCategory"><option value="location">Location classique</option><option value="inter_agence">Inter Agence</option><option value="continent">Continent</option></select></label><p class="hint">Les mouvements Inter Agence et Continent sont suivis séparément des locations classiques.</p></section>
       <div class="home-actions">
         <button id="departBtn" class="action depart"><span>↗</span><b>DÉPART</b><small>Déclarer une ou plusieurs machines</small></button>
         <button id="retourBtn" class="action retour"><span>↙</span><b>RETOUR</b><small>Déclarer un ou plusieurs retours</small></button>
@@ -54,6 +55,12 @@
       <button id="back" class="link">← Accueil</button>
       <div class="welcome"><span id="opEyebrow" class="eyebrow">NOUVELLE OPÉRATION</span><h1 id="opTitle">Départ</h1><p class="muted">Chaque machine possède ses propres photos et informations. Une seule validation enregistre le groupe.</p></div>
       <div id="machineForms"></div>
+      <section id="continentEmailFields" class="panel hidden">
+        <h2>Notification e-mail Continent</h2>
+        <label>Adresse e-mail du destinataire<input id="emailRecipient" type="email" inputmode="email" autocomplete="email" placeholder="client@exemple.fr"></label>
+        <label class="checkline"><input id="sendEmail" type="checkbox"> Demander l’envoi des photos par e-mail après validation dans Discord</label>
+        <p class="hint">L’e-mail ne partira pas à l’enregistrement : un opérateur devra le valider dans le message Discord.</p>
+      </section>
       <button id="addMachine" class="secondary add">＋ <span>Départ machine supplémentaire</span></button>
       <section class="camera panel">
         <div class="section-head"><div><h2>Caméra</h2><p class="muted">Sélectionne d'abord la machine à photographier.</p></div><span id="cameraTarget" class="pill">Machine 1</span></div>
@@ -67,6 +74,6 @@
   </main>
   <div id="toast" class="toast hidden" role="status"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
- <script src="./app.js?v=20261203c"></script>
+ <script src="./app.js?v=20261203d"></script>
 </body>
 </html>
