@@ -62,7 +62,7 @@ const cors = {
                                                                 const incidentChannel = channels.find((c: any) => c.type === 0 && c.name === "incident");
                                                                 let interDepart: any = null, interRetour: any = null, continentDepart: any = null, continentRetour: any = null;
                                                                 try {
-  async function ensureCategory(name: string) {
+                                                                  async function ensureCategory(name: string) {
                                                                     let found = channels.find((c: any) => c.type === 4 && c.name === name);
                                                                     if (!found) {
                                                                       const response = await fetch("https://discord.com/api/v10/guilds/" + guildId + "/channels", {
@@ -86,13 +86,6 @@ const cors = {
                                                                     }
                                                                     return found;
                                                                   }
-                                                                  const interCategoryId = await ensureCategory("Inter Agence");
-                                                                  const continentCategoryId = await ensureCategory("Continent");
-                                                                  const interDepart = await ensureChild(interCategoryId, "départ", "Départs Inter Agence");
-                                                                  const interRetour = await ensureChild(interCategoryId, "retour", "Réceptions Inter Agence");
-                                                                  const continentDepart = await ensureChild(continentCategoryId, "départ", "Départs Continent");
-                                                                  const continentRetour = await ensureChild(continentCategoryId, "retour", "Réceptions Continent");
-                                                                  
                                                                   const interCategoryId = await ensureCategory("Inter Agence");
                                                                   const continentCategoryId = await ensureCategory("Continent");
                                                                   interDepart = await ensureChild(interCategoryId, "départ", "Départs Inter Agence");
