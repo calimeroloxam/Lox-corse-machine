@@ -45,7 +45,8 @@ $("loginBtn").addEventListener("click",async()=>{
  if(!email||!password){message.textContent="Saisis ton adresse e-mail et ton mot de passe.";return;}
  button.disabled=true;button.textContent="Connexion en cours…";
  try{
-  const {data,error}=await db.auth.signInWithPassword({email,password});
+  const loginEmail=email.includes("@")?email:email.toLowerCase()+"@operateurs.loxcorse.invalid";
+  const {data,error}=await db.auth.signInWithPassword({email:loginEmail,password});
   if(error)throw error;
   user=data.user;await enterHome();
  }catch(error){
@@ -60,6 +61,8 @@ async function enterHome(){
  if(pe)throw new Error("Lecture du profil impossible : "+pe.message);
  if(!p){show("home");$("operatorName").textContent="Profil V2 non configuré. Le responsable doit créer votre profil avant utilisation.";return}
  profile=p;
+ const {error:claimError}=await db.functions.invoke("manage-operators",{body:{action:"claim_device",installation_id:getDeviceId(),label:/iPhone|iPad/i.test(navigator.userAgent)?"Téléphone Apple":/Android/i.test(navigator.userAgent)?"Téléphone Android":"Téléphone"}});
+ if(claimError){device=null;show("home");$("operatorName").textContent="Connecté : "+profile.display_name+" · Attribution du téléphone impossible : "+(claimError.message||"réessaie ou contacte le responsable.");$("adminBtn").classList.toggle("hidden",profile.role!=="admin");$("historyPanel").classList.add("hidden");return;}
  const {data:d,error:de}=await db.from("devices").select("id,active,label").eq("installation_id",getDeviceId()).eq("assigned_user_id",user.id).maybeSingle();
  if(de)throw new Error("Vérification du téléphone impossible : "+de.message);
  if(!d||!d.active){device=null;show("home");$("operatorName").textContent="Connecté : "+profile.display_name+" · Téléphone non attribué. Identifiant : "+getDeviceId();$("adminBtn").classList.toggle("hidden",profile.role!=="admin");$("historyPanel").classList.add("hidden");return}
@@ -181,38 +184,40 @@ boot().catch(e=>{console.error(e);show("login");$("loginError").textContent=e.me
 async function openAdmin(){
  if(profile.role!=="admin"){notify("Accès réservé au responsable.");return;}
  show("admin");
- const {data:people,error}=await db.from("profiles").select("user_id,display_name,role").order("display_name");
- if(error){$("adminMessage").textContent=error.message;return;}
- const select=$("deviceUser");select.innerHTML="";
- const empty=document.createElement("option");empty.value="";empty.textContent="Choisir un collaborateur";select.append(empty);
- (people||[]).forEach(p=>{const o=document.createElement("option");o.value=p.user_id;o.textContent=p.display_name+" ("+p.role+")";select.append(o);});
- await refreshDevices();
+ $("operatorMessage").textContent="";
+ await refreshOperators();
 }
-async function refreshDevices(){
- const {data,error}=await db.from("devices").select("id,installation_id,assigned_user_id,label,active").order("created_at",{ascending:false});
- if(error){$("deviceList").textContent=error.message;return;}
- const {data:people}=await db.from("profiles").select("user_id,display_name");const names={};(people||[]).forEach(p=>names[p.user_id]=p.display_name);
- const list=$("deviceList");list.innerHTML="";
- (data||[]).forEach(d=>{const card=document.createElement("article");card.className="history-item";const title=document.createElement("strong");title.textContent=d.label||"Téléphone";card.append(title);const owner=document.createElement("p");owner.textContent=names[d.assigned_user_id]||"Non attribué";card.append(owner);const ident=document.createElement("p");ident.textContent=d.installation_id;card.append(ident);const state=document.createElement("p");state.textContent=d.active?"Actif":"Désactivé";card.append(state);const btn=document.createElement("button");btn.className="secondary";btn.textContent=d.active?"Désactiver":"Réactiver";btn.addEventListener("click",async()=>{const {error}=await db.from("devices").update({active:!d.active,deactivated_at:d.active?new Date().toISOString():null}).eq("id",d.id);if(error){notify(error.message);return;}await refreshDevices();});card.append(btn);list.append(card);});
- if(!data||!data.length)list.textContent="Aucun téléphone enregistré.";
+async function refreshOperators(){
+ const {data,error}=await db.from("profiles").select("display_name,role,created_at").order("display_name");
+ const list=$("operatorList");list.innerHTML="";
+ if(error){list.textContent="Impossible de charger les utilisateurs : "+error.message;return;}
+ (data||[]).forEach(p=>{
+  const card=document.createElement("article");card.className="history-item";
+  const title=document.createElement("strong");title.textContent=p.display_name;card.append(title);
+  const role=document.createElement("p");role.textContent=p.role==="admin"?"Responsable":"Opérateur";card.append(role);
+  list.append(card);
+ });
+ if(!data||!data.length)list.textContent="Aucun utilisateur.";
 }
 $("adminBtn").addEventListener("click",openAdmin);
 $("adminBack").addEventListener("click",()=>show("home"));
-$("assignDevice").addEventListener("click",async()=>{
+$("createOperator").addEventListener("click",async()=>{
  if(profile.role!=="admin")return;
- const installation_id=$("installId").value.trim();const assigned_user_id=$("deviceUser").value;const label=$("deviceLabel").value.trim()||null;
- if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(installation_id)||!assigned_user_id){$("adminMessage").textContent="Identifiant ou collaborateur invalide.";return;}
- const {error}=await db.from("devices").upsert({installation_id,assigned_user_id,label,active:true,assigned_at:new Date().toISOString(),deactivated_at:null},{onConflict:"installation_id"});
- if(error){$("adminMessage").textContent=error.message;return;}
- $("adminMessage").textContent="Téléphone attribué.";$("installId").value="";$("deviceLabel").value="";await refreshDevices();
-});
-
-$("addProfile").addEventListener("click",async()=>{
- if(profile.role!=="admin")return;
- const user_id=$("profileUid").value.trim();const display_name=$("profileName").value.trim();
- if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(user_id)||!display_name){$("profileMessage").textContent="Identifiant ou nom invalide.";return;}
- const {error}=await db.from("profiles").upsert({user_id,display_name,role:"collaborateur"},{onConflict:"user_id"});
- if(error){$("profileMessage").textContent=error.message;return;}
- $("profileMessage").textContent="Profil collaborateur créé."; $("profileUid").value="";$("profileName").value="";
- await openAdmin();
+ const username=$("operatorUsername").value.trim().toLowerCase();
+ const display_name=$("operatorDisplayName").value.trim();
+ const password=$("operatorPassword").value;
+ const message=$("operatorMessage");message.textContent="";
+ if(!/^[a-z0-9._-]{3,30}$/.test(username)){message.textContent="Identifiant invalide : 3 à 30 caractères (lettres, chiffres, point, tiret).";return;}
+ if(!display_name){message.textContent="Saisis le nom de l’opérateur.";return;}
+ if(password.length<10){message.textContent="Choisis un mot de passe d’au moins 10 caractères.";return;}
+ const button=$("createOperator");button.disabled=true;button.textContent="Création…";
+ try{
+  const {data,error}=await db.functions.invoke("manage-operators",{body:{action:"create_user",username,display_name,password}});
+  if(error)throw error;
+  if(!data||!data.success)throw new Error(data?.error||"Création impossible.");
+  message.textContent="Utilisateur créé : "+username+". Il pourra se connecter avec cet identifiant et ce mot de passe.";
+  $("operatorUsername").value="";$("operatorDisplayName").value="";$("operatorPassword").value="";
+  await refreshOperators();
+ }catch(error){message.textContent="Erreur : "+(error.message||"création impossible");}
+ finally{button.disabled=false;button.textContent="Créer utilisateur";}
 });
