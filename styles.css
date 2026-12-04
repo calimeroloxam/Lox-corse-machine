@@ -66,3 +66,7 @@ body{background:#f5f5f5;color:#292929}
 .camera-actions .shutter:disabled{opacity:.35}
 .camera-actions .shutter:active:not(:disabled){transform:scale(.94)}
 .camera-actions .shutter.hidden{display:none}
+
+
+/* Désactive le zoom tactile dans l'application (double-tap et pincement) */
+html, body, body *{touch-action:pan-x pan-y;}
