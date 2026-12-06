@@ -102,7 +102,7 @@ Deno.serve(async (req: Request) => {
     const patch = await fetch("https://discord.com/api/v10/channels/" + interaction.channel_id + "/messages/" + messageId, {
       method: "PATCH",
       headers: { Authorization: "Bot " + token, "Content-Type": "application/json" },
-      body: JSON.stringify({ content, components: [] }),
+      body: JSON.stringify({ content, components: [], allowed_mentions: { parse: [] } }),
     });
     if (!patch.ok) return ephemeral("Contrat enregistré dans l'application, mais l'entrée Discord n'a pas pu être actualisée. Préviens le responsable.");
     return ephemeral("Numéro de contrat enregistré et ajouté à l'historique Transport.");
