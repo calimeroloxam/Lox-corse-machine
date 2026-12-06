@@ -67,9 +67,12 @@ const cors = {
                                                                     headers: { ...discordHeaders, "Content-Type": "application/json" },
                                                                     body: JSON.stringify({ name: "transport", type: 0, topic: "Historique des livraisons et reprises Transport" }),
                                                                   });
-                                                                  if (!createdTransport.ok) throw new Error("Création du salon #transport impossible (" + createdTransport.status + "). Vérifie la permission Gérer les salons.");
-                                                                  transportChannel = await createdTransport.json();
-                                                                  channels.push(transportChannel);
+                                                                  if (!createdTransport.ok) {
+                                                                    console.error("Création du salon #transport impossible (" + createdTransport.status + ").");
+                                                                  } else {
+                                                                    transportChannel = await createdTransport.json();
+                                                                    channels.push(transportChannel);
+                                                                  }
                                                                 }
                                                                 let interDepart: any = null, interRetour: any = null, continentDepart: any = null, continentRetour: any = null;
                                                                 try {
@@ -147,7 +150,11 @@ const cors = {
                                                                                                                                                           "**Site / chantier :** " + operation.transport_site,
                                                                                                                                                           "**Mouvement :** " + action,
                                                                                                                                                         ].join("\n");
-                                                                                                                                                        const transportPost = await sendDiscordMessage(transportChannel.id, content, [], job.id, token);
+                                                                                                                                                        const transportComponents = operation.transport_contract_number ? [] : [{
+                                                                                          type: 1,
+                                                                                          components: [{ type: 2, style: 1, label: "Compléter le contrat", custom_id: "transport_contract_start:" + operation.id }]
+                                                                                        }];
+                                                                                        const transportPost = await sendDiscordMessage(transportChannel.id, content, [], job.id, token, transportComponents);
                                                                                                                                                         const { error: saveTransportMessageError } = await admin.from("notification_jobs")
                                                                                                                                                           .update({ discord_message_id: transportPost.id }).eq("id", job.id).eq("status", "processing");
                                                                                                                                                         if (saveTransportMessageError) throw saveTransportMessageError;
