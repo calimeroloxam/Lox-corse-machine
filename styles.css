@@ -25,7 +25,7 @@ body{background:#f5f5f5;color:#292929}
 .retour{background:#30343b}
 .movement-picker{margin:0 0 18px}
 .movement-picker h2{font-size:16px;margin:0 0 10px;color:#30343b}
-.movement-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.movement-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 .movement-option{min-width:0;min-height:94px;padding:12px 7px;background:#fff;border:1.5px solid #e0e2e5;border-radius:14px;color:#34383d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;box-shadow:0 3px 12px #24242408}
 .movement-option b{font-size:12px;line-height:1.2;text-align:center}
 .movement-icon{font-size:24px;line-height:1;color:#777}
