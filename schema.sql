@@ -55,10 +55,13 @@ create table if not exists public.operations (
 -- Catégories de mouvements et suivi des e-mails Continent.
 alter table public.operation_batches
   add column if not exists movement_category text not null default 'location'
-  check (movement_category in ('location','inter_agence','continent'));
+  check (movement_category in ('location','inter_agence','continent','transport'));
 alter table public.operations
   add column if not exists movement_category text not null default 'location'
-  check (movement_category in ('location','inter_agence','continent')),
+  check (movement_category in ('location','inter_agence','continent','transport')),
+  add column if not exists transport_contract_number text,
+  add column if not exists transport_site text,
+  add column if not exists transport_action text,
   add column if not exists email_requested boolean not null default false,
   add column if not exists email_recipient text,
   add column if not exists email_status text not null default 'not_requested'
@@ -68,6 +71,12 @@ alter table public.operations
   add column if not exists email_last_error text,
   add column if not exists email_approved_by_discord_id text,
   add column if not exists email_approved_at timestamptz;
+alter table public.operations add constraint operations_transport_fields_guard check (
+  (movement_category = 'transport' and transport_site is not null and length(trim(transport_site)) between 1 and 200
+    and transport_action in ('livraison','reprise')
+    and (transport_contract_number is null or length(trim(transport_contract_number)) <= 100))
+  or (movement_category <> 'transport' and transport_contract_number is null and transport_site is null and transport_action is null)
+);
 alter table public.operations add constraint operations_continent_email_guard check (
   (movement_category = 'continent' and (
     (email_requested = true and email_recipient is not null and length(trim(email_recipient)) between 3 and 254
@@ -119,7 +128,7 @@ create index if not exists incident_report_drafts_expiry_idx
 create table if not exists public.notification_jobs (
   id uuid primary key default gen_random_uuid(),
   operation_id uuid not null references public.operations(id) on delete cascade,
-  channel text not null check (channel = 'discord'),
+  channel text not null check (channel in ('discord','transport')),
   status text not null default 'pending' check (status in ('pending','processing','sent','failed')),
   attempts integer not null default 0,
   discord_message_id text,
