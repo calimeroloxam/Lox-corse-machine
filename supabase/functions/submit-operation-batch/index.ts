@@ -138,7 +138,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (movementCategory !== "location" && body.items.some((item: any) => item.flag === true)) {
-      throw new HttpError(400, "Les incidents ne sont pas disponibles pour les mouvements Inter Agence et Continent.");
+      throw new HttpError(400, "Les incidents ne sont pas disponibles pour les mouvements Inter Agence, Continent et Transport.");
     }
 
     if (
