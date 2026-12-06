@@ -114,7 +114,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const movementCategory = body.movement_category || "location";
-    if (!["location", "inter_agence", "continent"].includes(movementCategory)) {
+    if (!["location", "inter_agence", "continent", "transport"].includes(movementCategory)) {
       throw new HttpError(400, "Catégorie de mouvement invalide.");
     }
     const emailRequested = movementCategory === "continent" && body.email_requested === true;
@@ -125,6 +125,18 @@ Deno.serve(async (req: Request) => {
     if (emailRequested && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRecipient || "") || (emailRecipient || "").length > 254)) {
       throw new HttpError(400, "Adresse e-mail destinataire invalide.");
     }
+    if (movementCategory === "transport") {
+      for (let i = 0; i < body.items.length; i++) {
+        const item = body.items[i];
+        const site = typeof item.transport_site === "string" ? item.transport_site.trim() : "";
+        const contract = item.transport_contract_number == null ? "" : String(item.transport_contract_number).trim();
+        if (!site || site.length > 200) throw new HttpError(400, `Le site / chantier est obligatoire (200 caractères maximum) pour ${item.machine_name || "la machine"}.`);
+        if (contract.length > 100) throw new HttpError(400, "Le numéro de contrat ne peut pas dépasser 100 caractères.");
+      }
+    } else if (body.items.some((item: any) => item.transport_site != null || item.transport_contract_number != null)) {
+      throw new HttpError(400, "Les champs Transport ne sont acceptés que pour la catégorie Transport.");
+    }
+
     if (movementCategory !== "location" && body.items.some((item: any) => item.flag === true)) {
       throw new HttpError(400, "Les incidents ne sont pas disponibles pour les mouvements Inter Agence et Continent.");
     }
@@ -412,6 +424,9 @@ Deno.serve(async (req: Request) => {
           machine_id: machine.id,
           type: body.type,
           movement_category: movementCategory,
+          transport_contract_number: movementCategory === "transport" && item.transport_contract_number != null && String(item.transport_contract_number).trim() ? String(item.transport_contract_number).trim() : null,
+          transport_site: movementCategory === "transport" ? String(item.transport_site).trim() : null,
+          transport_action: movementCategory === "transport" ? (body.type === "depart" ? "livraison" : "reprise") : null,
           email_requested: emailRequested,
           email_recipient: emailRecipient,
           email_status: emailRequested ? "pending_approval" : "not_requested",
@@ -496,6 +511,12 @@ Deno.serve(async (req: Request) => {
 
       if (jobError) {
         throw new HttpError(500, "Création de la notification impossible.");
+      }
+      if (movementCategory === "transport") {
+        const { error: transportJobError } = await admin
+          .from("notification_jobs")
+          .insert({ operation_id: operation.id, channel: "transport", status: "pending" });
+        if (transportJobError) throw new HttpError(500, "Création de l'entrée d'historique Transport impossible.");
       }
     }
 
