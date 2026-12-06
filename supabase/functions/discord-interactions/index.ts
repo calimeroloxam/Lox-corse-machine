@@ -41,6 +41,73 @@ Deno.serve(async (req: Request) => {
   const action = parts[0] || "";
   const id = parts[1] || "";
 
+  if (interaction.type === 3 && action === "transport_contract_start" && isUuid(id)) {
+    const { data: operation, error: operationError } = await admin.from("operations")
+      .select("id,movement_category,transport_contract_number,transport_site,transport_action,machines(name)")
+      .eq("id", id).maybeSingle();
+    if (operationError || !operation || operation.movement_category !== "transport") return ephemeral("Mouvement Transport introuvable.");
+    const messageId = String(interaction.message?.id || "");
+    const { data: job, error: jobError } = await admin.from("notification_jobs")
+      .select("id,discord_message_id,status").eq("operation_id", id).eq("channel", "transport").eq("discord_message_id", messageId).maybeSingle();
+    if (jobError || !job || job.status !== "sent") return ephemeral("Cette entrée ne correspond pas à l'historique Transport officiel.");
+    if (operation.transport_contract_number) {
+      const content = [
+        "**Machine :** " + (operation as any).machines?.name,
+        "**Contrat :** " + operation.transport_contract_number,
+        "**Site / chantier :** " + operation.transport_site,
+        "**Mouvement :** " + (operation.transport_action === "livraison" ? "LIVRAISON" : "REPRISE"),
+      ].join("\n");
+      return json({ type: 7, data: { content, components: [] } });
+    }
+    return json({ type: 9, data: {
+      custom_id: "transport_contract_submit:" + id + ":" + messageId,
+      title: "Compléter le contrat",
+      components: modalFields([["contract", "Numéro de contrat", 100, true, "Saisir le numéro de contrat"]]),
+    } });
+  }
+
+  if (interaction.type === 5 && action === "transport_contract_submit" && isUuid(id)) {
+    const messageId = parts[2] || "";
+    if (!/^\d{17,20}$/.test(messageId)) return ephemeral("Référence du message invalide.");
+    const fields = readFields(interaction.data?.components);
+    const contract = String(fields.contract || "").trim();
+    if (!contract || contract.length > 100) return ephemeral("Saisis un numéro de contrat valide (100 caractères maximum).");
+    const { data: operation, error: operationError } = await admin.from("operations")
+      .select("id,movement_category,transport_contract_number,transport_site,transport_action,machines(name)")
+      .eq("id", id).maybeSingle();
+    if (operationError || !operation || operation.movement_category !== "transport") return ephemeral("Mouvement Transport introuvable.");
+    const { data: job, error: jobError } = await admin.from("notification_jobs")
+      .select("id,discord_message_id,status").eq("operation_id", id).eq("channel", "transport").eq("discord_message_id", messageId).maybeSingle();
+    if (jobError || !job || job.status !== "sent") return ephemeral("Cette entrée ne correspond pas à l'historique Transport officiel.");
+    let savedContract = operation.transport_contract_number;
+    if (!savedContract) {
+      const { data: updated, error: updateError } = await admin.from("operations")
+        .update({ transport_contract_number: contract })
+        .eq("id", id).eq("movement_category", "transport").is("transport_contract_number", null)
+        .select("id").maybeSingle();
+      if (updateError) return ephemeral("Enregistrement du contrat impossible. Réessaie.");
+      savedContract = updated ? contract : null;
+      if (!savedContract) {
+        const { data: current } = await admin.from("operations").select("transport_contract_number").eq("id", id).maybeSingle();
+        savedContract = current?.transport_contract_number || "";
+      }
+    }
+    if (!savedContract) return ephemeral("Le contrat n'a pas pu être enregistré. Réessaie.");
+    const content = [
+      "**Machine :** " + (operation as any).machines?.name,
+      "**Contrat :** " + savedContract,
+      "**Site / chantier :** " + operation.transport_site,
+      "**Mouvement :** " + (operation.transport_action === "livraison" ? "LIVRAISON" : "REPRISE"),
+    ].join("\n");
+    const patch = await fetch("https://discord.com/api/v10/channels/" + interaction.channel_id + "/messages/" + messageId, {
+      method: "PATCH",
+      headers: { Authorization: "Bot " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ content, components: [] }),
+    });
+    if (!patch.ok) return ephemeral("Contrat enregistré dans l'application, mais l'entrée Discord n'a pas pu être actualisée. Préviens le responsable.");
+    return ephemeral("Numéro de contrat enregistré et ajouté à l'historique Transport.");
+  }
+
   if (interaction.type === 3 && action === "incident_report_start" && isUuid(id)) {
     const { data: ticket, error } = await admin.from("incident_tickets")
       .select("id,status,discord_channel_id,discord_message_id,discord_thread_id")
