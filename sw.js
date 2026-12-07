@@ -1,4 +1,4 @@
-const CACHE = "loxcorse-v2-shell-25";
+const CACHE = "loxcorse-v2-shell-26";
 const FILES = ["./","./index.html","./styles.css","./app.js?v=20261206b","./manifest.webmanifest","./icon.svg"];
 self.addEventListener("install", event => event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(FILES);await self.skipWaiting()})()));
 self.addEventListener("activate", event => event.waitUntil((async()=>{const keys=await caches.keys();await Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)));await self.clients.claim()})()));
