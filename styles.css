@@ -70,3 +70,16 @@ body{background:#f5f5f5;color:#292929}
 
 /* Désactive le zoom tactile dans l'application (double-tap et pincement) */
 html, body, body *{touch-action:pan-x pan-y;}
+
+/* Registre des incidents */
+.incident-toggle{margin-top:10px}
+.incident-toggle>span:first-child{color:#e52329}
+.incident-choices{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:9px 0 12px}
+.incident-choices button{min-height:50px}
+.incident-entry{width:100%;text-align:left;background:#fff;color:#292929}
+.incident-detail{display:grid;gap:16px}
+.incident-detail-field{border-bottom:1px solid #eceef0;padding-bottom:12px}
+.incident-detail-field:last-child{border-bottom:0;padding-bottom:0}
+.incident-detail-field>span{display:block;color:#777;font-size:12px;font-weight:700;margin-bottom:5px}
+.incident-detail-field>strong{font-size:15px;overflow-wrap:anywhere}
+.incident-detail-field>p{margin:0;line-height:1.55;white-space:normal;overflow-wrap:anywhere}
