@@ -83,3 +83,6 @@ html, body, body *{touch-action:pan-x pan-y;}
 .incident-detail-field>span{display:block;color:#777;font-size:12px;font-weight:700;margin-bottom:5px}
 .incident-detail-field>strong{font-size:15px;overflow-wrap:anywhere}
 .incident-detail-field>p{margin:0;line-height:1.55;white-space:normal;overflow-wrap:anywhere}
+
+/* Pastille de nouveaux incidents, style notification mobile */
+.incident-badge{display:inline-flex;align-items:center;justify-content:center;min-width:23px;height:23px;padding:0 7px;border-radius:999px;background:#e52329;color:#fff;font-size:12px;font-weight:900;line-height:1;box-shadow:0 1px 4px #e5232940}
