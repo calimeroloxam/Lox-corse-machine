@@ -6,6 +6,7 @@ const $ = id => document.getElementById(id);
 const CONFIG_KEY = "loxcorse_supabase_config";
 const DEVICE_KEY = "loxcorse_v2_device_id";
 const CAMERA_READY_KEY = "loxcorse_camera_ready";
+const INCIDENT_SEEN_PREFIX = "loxcorse_incidents_seen_";
 let db=null, user=null, profile=null, device=null, kind="depart", movementCategory="location", forms=[], activeIndex=0, stream=null, pendingRequestId=null, selectedIncident=null;
 
 const screens=["config","login","home","admin","operation","incidentAdd","incidentList","incidentDetail"];
@@ -67,6 +68,9 @@ async function enterHome(){
  if(de)throw new Error("Vérification du téléphone impossible : "+de.message);
  if(!d||!d.active){device=null;show("home");$("operatorName").textContent="Connecté : "+profile.display_name+" · Téléphone non attribué. Identifiant : "+getDeviceId();$("adminBtn").classList.toggle("hidden",profile.role!=="admin");$("historyPanel").classList.add("hidden");return}
  device=d;
+ const seenKey=INCIDENT_SEEN_PREFIX+user.id;
+ if(!localStorage.getItem(seenKey))localStorage.setItem(seenKey,new Date().toISOString());
+ updateIncidentBadge();
  $("operatorName").textContent="Connecté : "+profile.display_name; $("adminBtn").classList.toggle("hidden",profile.role!=="admin");
  show("home");$("historyPanel").classList.add("hidden");$("historyToggle").setAttribute("aria-expanded","false");
  db.functions.invoke("process-discord-jobs",{body:{}}).catch(()=>{});
@@ -76,7 +80,7 @@ $("historyToggle").addEventListener("click",async()=>{const panel=$("historyPane
 
 $("incidentToggle").addEventListener("click",()=>{const panel=$("incidentChoices"),opening=panel.classList.contains("hidden");panel.classList.toggle("hidden",!opening);$("incidentToggle").setAttribute("aria-expanded",String(opening));});
 $("incidentAddBtn").addEventListener("click",()=>{$("incidentContact").value="";$("incidentMachine").value="";$("incidentZone").value="";$("incidentDescription").value="";$("incidentMessage").textContent="";show("incidentAdd");});
-$("incidentConsultBtn").addEventListener("click",async()=>{show("incidentList");await loadIncidentReports();});
+$("incidentConsultBtn").addEventListener("click",async()=>{show("incidentList");const loaded=await loadIncidentReports();if(loaded){localStorage.setItem(INCIDENT_SEEN_PREFIX+user.id,new Date().toISOString());updateIncidentBadge();}});
 $("incidentAddBack").addEventListener("click",()=>show("home"));
 $("incidentListBack").addEventListener("click",()=>show("home"));
 $("incidentDetailBack").addEventListener("click",()=>show("incidentList"));
@@ -92,18 +96,31 @@ $("incidentSave").addEventListener("click",async()=>{
  try{
   const {error}=await db.from("incident_reports").insert({contact_phone,machine,zone,description,created_by:user.id});
   if(error)throw error;
-  notify("Incident enregistré.");show("home");
+  notify("Incident enregistré.");show("home");updateIncidentBadge();
  }catch(error){message.textContent="Enregistrement impossible : "+(error.message||"erreur inconnue");}
  finally{button.disabled=false;button.textContent="ENREGISTRER L'INCIDENT";}
 });
 async function loadIncidentReports(){
  const list=$("incidentReports");list.innerHTML='<p class="muted">Chargement des incidents…</p>';
  const {data,error}=await db.from("incident_reports").select("id,contact_phone,machine,zone,description,created_at,created_by,profiles(display_name)").order("created_at",{ascending:false}).limit(200);
- if(error){list.innerHTML='<p class="error">Historique indisponible : '+escapeHtml(error.message)+'</p>';return;}
+ if(error){list.innerHTML='<p class="error">Historique indisponible : '+escapeHtml(error.message)+'</p>';return false;}
  if(!data||!data.length){list.innerHTML='<p class="muted">Aucun incident enregistré.</p>';return;}
  list.innerHTML=data.map(item=>'<button type="button" class="history-item incident-entry" data-incident-id="'+escapeHtml(item.id)+'"><strong>'+escapeHtml(item.machine)+'</strong><p>'+escapeHtml(item.zone)+' · '+new Date(item.created_at).toLocaleString("fr-FR")+'</p><p>Contact : '+escapeHtml(item.contact_phone)+'</p></button>').join("");
  list.querySelectorAll("[data-incident-id]").forEach(button=>button.addEventListener("click",()=>openIncidentDetail(data.find(item=>item.id===button.dataset.incidentId))));
+ return true;
 }
+async function updateIncidentBadge(){
+ if(!db||!user||!$("incidentBadge"))return;
+ const seenAt=localStorage.getItem(INCIDENT_SEEN_PREFIX+user.id);
+ if(!seenAt)return;
+ const {count,error}=await db.from("incident_reports").select("id",{count:"exact",head:true}).gt("created_at",seenAt);
+ if(error)return;
+ const badge=$("incidentBadge"),n=count||0;
+ badge.textContent=n>99?"99+":String(n);
+ badge.classList.toggle("hidden",n===0);
+}
+setInterval(()=>{if(!$("home").classList.contains("hidden"))updateIncidentBadge();},60000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&user&&$("home")&&!$("home").classList.contains("hidden"))updateIncidentBadge();});
 function openIncidentDetail(item){
  if(!item)return;
  selectedIncident=item;
