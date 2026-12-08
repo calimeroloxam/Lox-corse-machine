@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#e52329"><title>LOX'CORSE MACHINE — Laboratoire</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+<style>
+:root{font-family:system-ui,-apple-system,sans-serif;color:#202124;background:#f5f6f8}*{box-sizing:border-box}body{margin:0;padding:16px;max-width:760px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}.logo{font-weight:900;color:#d9232e;letter-spacing:.04em}.tag{font-size:12px;background:#e8f1ff;color:#174ea6;padding:6px 9px;border-radius:20px}.panel{background:white;border:1px solid #e2e5e9;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 2px 8px #00000008}h1{font-size:24px;margin:8px 0}h2{font-size:17px;margin:0 0 12px}p{line-height:1.45}.muted{color:#687078;font-size:13px}.hidden{display:none!important}label{display:block;font-weight:650;margin:12px 0 6px}input,textarea,select{width:100%;padding:13px;border:1px solid #cbd0d6;border-radius:10px;font:inherit;background:white}button{border:0;border-radius:11px;padding:13px 15px;font:inherit;font-weight:750;cursor:pointer}.primary{background:#d9232e;color:white;width:100%;margin-top:12px}.secondary{background:#edf0f3;color:#202124}.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}.choice{background:white;border:2px solid #d9dde2;min-height:78px}.choice.active{border-color:#d9232e;background:#fff5f5;color:#a81820}.video-wrap{background:#111;border-radius:12px;overflow:hidden;min-height:180px}video{display:block;width:100%;max-height:420px;object-fit:cover}.shutter{width:68px;height:68px;border:5px solid #d9232e;background:white;border-radius:50%;padding:0}.photos{display:flex;gap:8px;overflow:auto;margin-top:12px}.photos img{height:90px;width:110px;object-fit:cover;border-radius:8px}.status{padding:10px;border-radius:9px;background:#f0f3f6;font-size:13px;margin-top:10px}.status.ok{background:#eaf6ed;color:#176b2c}.status.warn{background:#fff5df;color:#815400}.notice{background:#fff8e8;border:1px solid #f0d89b;padding:12px;border-radius:10px;font-size:13px}.checkrow{display:flex;align-items:center;gap:10px}.checkrow input{width:auto}.footer{font-size:12px;color:#70777f;text-align:center;padding:20px}
+</style></head>
+<body>
+<header class="top"><div class="logo">LOX'CORSE MACHINE</div><span class="tag">LABORATOIRE ADMINISTRATEUR</span></header>
+<section id="login" class="panel"><h1>Accès administrateur</h1><p class="muted">Connecte-toi avec ton compte administrateur habituel. Cette page de test ne crée aucun mouvement réel.</p><label>Identifiant ou e-mail</label><input id="identity" autocomplete="username"><label>Mot de passe</label><input id="password" type="password" autocomplete="current-password"><button id="loginBtn" class="primary">Se connecter</button><p id="loginMsg" class="muted"></p></section>
+<section id="denied" class="panel hidden"><h1>Accès réservé</h1><p>Cette page est réservée au compte administrateur.</p><button id="logoutDenied" class="secondary">Se déconnecter</button></section>
+<main id="lab" class="hidden">
+<div class="notice"><b>Mode simulation :</b> les photos et les informations restent dans cette page. Aucun enregistrement Supabase, aucun ticket Discord et aucune modification de l'application officielle.</div>
+<section class="panel"><div class="muted">ÉTAPE 1 — TYPE DE MOUVEMENT</div><h1>Que souhaites-tu enregistrer ?</h1><div class="row"><button class="choice active" data-kind="depart">↗<br> DÉPART</button><button class="choice" data-kind="retour">↙<br> ARRIVÉE</button></div></section>
+<section class="panel"><div class="muted">ÉTAPE 2 — PHOTOS</div><h2 id="photoTitle">Photos du départ</h2><div class="video-wrap"><video id="video" autoplay playsinline muted></video></div><div class="row" style="align-items:center;margin-top:12px"><button id="startCamera" class="secondary">Activer la caméra</button><button id="takePhoto" class="shutter" aria-label="Prendre une photo" disabled></button></div><div id="photoStatus" class="status">La première photo sera analysée automatiquement en arrière-plan.</div><div id="photos" class="photos"></div></section>
+<section class="panel"><div class="muted">ÉTAPE 3 — VALIDATION</div><h2>Informations de la machine</h2><label>Numéro de machine</label><input id="machine" placeholder="Lu automatiquement ou saisi manuellement" autocomplete="off"><div id="ocrStatus" class="status">En attente de la première photo.</div><label>Informations complémentaires ?</label><div class="row"><button class="choice active" data-extra="no">NON</button><button class="choice" data-extra="yes">OUI</button></div><div id="commentWrap" class="hidden"><label>Commentaire</label><textarea id="comment" rows="3" placeholder="Informations complémentaires…"></textarea></div><div id="incidentWrap" class="hidden"><label>Incident au retour ?</label><div class="row"><button class="choice active" data-incident="no">NON</button><button class="choice" data-incident="yes">OUI</button></div></div><label>Catégorie</label><select id="category"><option value="location">Agence</option><option value="inter_agence">Inter Agence</option><option value="continent">Continent</option><option value="transport">Transport chauffeur</option></select><button id="validate" class="primary">VALIDER LA MACHINE</button><p id="validationMsg" class="muted"></p></section>
+<section id="done" class="panel hidden"><h2>Validation de test effectuée</h2><p class="status ok">Simulation terminée. Aucune donnée n'a été envoyée au système officiel.</p><div class="row"><button id="goHome" class="secondary">Accueil</button><button id="addAnother" class="primary">Ajouter une machine</button></div></section>
+</main><div class="footer">Espace de test isolé — version expérimentale</div>
+<script>
+(function(){
+const SB_URL="https://hkudjkzhrhjgkuioasjr.supabase.co";
+const SB_KEY="sb_publishable_Rnz1FJkz3Cw8l9K0bsaZVQ_LM82Fo4c";
+const client=window.supabase.createClient(SB_URL,SB_KEY);
+const $=id=>document.getElementById(id);
+let user=null,profile=null,stream=null,kind="depart",photos=[],worker=null,ocrBusy=false,extra="no",incident="no",lastResult="";
+function showAuth(name){$("login").classList.toggle("hidden",name!=="login");$("denied").classList.toggle("hidden",name!=="denied");$("lab").classList.toggle("hidden",name!=="lab")}
+async function verify(){
+ const {data:{session}}=await client.auth.getSession();
+ if(!session){showAuth("login");return}
+ user=session.user;
+ const {data,error}=await client.from("profiles").select("user_id,role").eq("user_id",user.id).maybeSingle();
+ if(error||!data||data.role!=="admin"){showAuth("denied");return}
+ profile=data;showAuth("lab");
+}
+$("loginBtn").onclick=async()=>{
+ const id=$("identity").value.trim(),pw=$("password").value;
+ if(!id||!pw){$("loginMsg").textContent="Renseigne ton identifiant et ton mot de passe.";return}
+ $("loginBtn").disabled=true;
+ const email=id.includes("@")?id:id.toLowerCase()+"@operateurs.loxcorse.invalid";
+ const {error}=await client.auth.signInWithPassword({email,password:pw});
+ $("loginBtn").disabled=false;
+ if(error){$("loginMsg").textContent="Connexion impossible : "+error.message;return}
+ await verify();
+};
+$("logoutDenied").onclick=async()=>{await client.auth.signOut();showAuth("login")};
+client.auth.onAuthStateChange(()=>{setTimeout(verify,0)});
+function stopCamera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null} $("video").srcObject=null}
+async function startCamera(){
+ try{if(!navigator.mediaDevices?.getUserMedia)throw new Error("Caméra non disponible dans ce navigateur.");stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});$("video").srcObject=stream;$("takePhoto").disabled=false;$("photoStatus").textContent="Caméra prête. Prends la plaque en première photo, puis continue normalement."}
+ catch(e){$("photoStatus").textContent="Impossible d'ouvrir la caméra : "+e.message}
+}
+$("startCamera").onclick=startCamera;
+async function getWorker(){
+ if(worker)return worker;
+ $("ocrStatus").textContent="Chargement du moteur OCR en arrière-plan…";
+ if(!window.Tesseract){await new Promise((resolve,reject)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";s.onload=resolve;s.onerror=()=>reject(new Error("Chargement OCR impossible"));document.head.appendChild(s)})}
+ worker=await Tesseract.createWorker("eng");
+ return worker;
+}
+async function recognize(blob){
+ if(ocrBusy)return;ocrBusy=true;$("ocrStatus").textContent="Lecture de la première photo en cours. Tu peux continuer à prendre des photos.";
+ try{
+  const w=await getWorker();const result=await w.recognize(blob);
+  const text=(result.data.text||"").toUpperCase().replace(/[^A-Z0-9 \-]/g," ").replace(/[ \t]+/g," ").trim();
+  const lines=text.split(/\n+/).map(x=>x.trim()).filter(Boolean);
+  const candidate=(lines.sort((a,b)=>b.length-a.length)[0]||text).slice(0,80);
+  if(candidate){$("machine").value=candidate;lastResult=candidate;$("ocrStatus").textContent="Lecture proposée : vérifie le numéro avant validation."; $("ocrStatus").className="status ok"}
+  else{$("ocrStatus").textContent="Aucun numéro suffisamment lisible. Saisie manuelle possible.";$("ocrStatus").className="status warn"}
+ }catch(e){$("ocrStatus").textContent="Lecture automatique indisponible : "+e.message+". Tu peux saisir le numéro manuellement.";$("ocrStatus").className="status warn"}
+ finally{ocrBusy=false}
+}
+$("takePhoto").onclick=()=>{
+ const v=$("video");if(!v.videoWidth){$("photoStatus").textContent="La caméra n'est pas encore prête.";return}
+ const c=document.createElement("canvas");c.width=v.videoWidth;c.height=v.videoHeight;c.getContext("2d").drawImage(v,0,0);
+ c.toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob);photos.push({blob,url});const img=document.createElement("img");img.src=url;img.alt="Photo "+photos.length;$("photos").appendChild(img);$("photoStatus").textContent=photos.length+" photo(s) prise(s). Tu peux continuer.";
+ if(photos.length===1)recognize(blob);
+ },"image/jpeg",.86);
+};
+function resetMachine(){
+ photos.forEach(p=>URL.revokeObjectURL(p.url));photos=[];$("photos").innerHTML="";$("machine").value="";$("comment").value="";$("commentWrap").classList.add("hidden");$("incidentWrap").classList.toggle("hidden",kind!=="retour");extra="no";incident="no";document.querySelectorAll("[data-extra]").forEach(b=>b.classList.toggle("active",b.dataset.extra==="no"));document.querySelectorAll("[data-incident]").forEach(b=>b.classList.toggle("active",b.dataset.incident==="no"));$("ocrStatus").textContent="En attente de la première photo.";$("ocrStatus").className="status";$("photoStatus").textContent="La première photo sera analysée automatiquement en arrière-plan.";$("validationMsg").textContent="";$("done").classList.add("hidden");$("validate").classList.remove("hidden");
+}
+document.querySelectorAll("[data-kind]").forEach(b=>b.onclick=()=>{kind=b.dataset.kind;document.querySelectorAll("[data-kind]").forEach(x=>x.classList.toggle("active",x===b));$("photoTitle").textContent=kind==="depart"?"Photos du départ":"Photos de l'arrivée";$("incidentWrap").classList.toggle("hidden",kind!=="retour")});
+document.querySelectorAll("[data-extra]").forEach(b=>b.onclick=()=>{extra=b.dataset.extra;document.querySelectorAll("[data-extra]").forEach(x=>x.classList.toggle("active",x===b));$("commentWrap").classList.toggle("hidden",extra!=="yes")});
+document.querySelectorAll("[data-incident]").forEach(b=>b.onclick=()=>{incident=b.dataset.incident;document.querySelectorAll("[data-incident]").forEach(x=>x.classList.toggle("active",x===b))});
+$("validate").onclick=()=>{
+ if(!photos.length){$("validationMsg").textContent="Prends au moins une photo.";return}
+ if(!$("machine").value.trim()){$("validationMsg").textContent="Renseigne le numéro de machine ou attends la lecture OCR.";return}
+ if(extra==="yes"&&!$("comment").value.trim()){$("validationMsg").textContent="Renseigne les informations complémentaires.";return}
+ $("validationMsg").textContent="Machine validée en mode simulation : "+$("machine").value.trim();
+ $("done").classList.remove("hidden");$("validate").classList.add("hidden");
+};
+$("goHome").onclick=()=>{resetMachine();stopCamera();$("lab").scrollIntoView({behavior:"smooth"})};
+$("addAnother").onclick=()=>{resetMachine();$("lab").scrollIntoView({behavior:"smooth"})};
+verify();
+})();
+</script></body></html>
