@@ -102,7 +102,7 @@ $("incidentSave").addEventListener("click",async()=>{
 });
 async function loadIncidentReports(){
  const list=$("incidentReports");list.innerHTML='<p class="muted">Chargement des incidents…</p>';
- const {data,error}=await db.from("incident_reports").select("id,contact_phone,machine,zone,description,created_at,created_by,profiles(display_name)").order("created_at",{ascending:false}).limit(200);
+ const {data,error}=await db.from("incident_reports").select("id,contact_phone,machine,zone,description,undefined").order("created_at",{ascending:false}).limit(200);
  if(error){list.innerHTML='<p class="error">Historique indisponible : '+escapeHtml(error.message)+'</p>';return false;}
  if(!data||!data.length){list.innerHTML='<p class="muted">Aucun incident enregistré.</p>';return;}
  list.innerHTML=data.map(item=>'<button type="button" class="history-item incident-entry" data-incident-id="'+escapeHtml(item.id)+'"><strong>'+escapeHtml(item.machine)+'</strong><p>'+escapeHtml(item.zone)+' · '+new Date(item.created_at).toLocaleString("fr-FR")+'</p><p>Contact : '+escapeHtml(item.contact_phone)+'</p></button>').join("");
@@ -124,7 +124,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&user&&$("
 function openIncidentDetail(item){
  if(!item)return;
  selectedIncident=item;
- $("incidentDetailContent").innerHTML='<div class="incident-detail-field"><span>Machine</span><strong>'+escapeHtml(item.machine)+'</strong></div><div class="incident-detail-field"><span>Contact client</span><strong>'+escapeHtml(item.contact_phone)+'</strong></div><div class="incident-detail-field"><span>Zone</span><strong>'+escapeHtml(item.zone)+'</strong></div><div class="incident-detail-field"><span>Incident</span><p>'+escapeHtml(item.description).replace(/\n/g,"<br>")+'</p></div><div class="incident-detail-field"><span>Signalé par</span><strong>'+escapeHtml(item.profiles?.display_name||"Opérateur")+'</strong></div><div class="incident-detail-field"><span>Date et heure</span><strong>'+new Date(item.created_at).toLocaleString("fr-FR")+'</strong></div>';
+ $("incidentDetailContent").innerHTML='<div class="incident-detail-field"><span>Machine</span><strong>'+escapeHtml(item.machine)+'</strong></div><div class="incident-detail-field"><span>Contact client</span><strong>'+escapeHtml(item.contact_phone)+'</strong></div><div class="incident-detail-field"><span>Zone</span><strong>'+escapeHtml(item.zone)+'</strong></div><div class="incident-detail-field"><span>Incident</span><p>'+escapeHtml(item.description).replace(/\n/g,"<br>")+'</p></div><div class="incident-detail-field"><span>Signalé par</span><strong>'+escapeHtml(item.created_by_discord_name||item.profiles?.display_name||"Opérateur")+'</strong></div><div class="incident-detail-field"><span>Date et heure</span><strong>'+new Date(item.created_at).toLocaleString("fr-FR")+'</strong></div>';
  show("incidentDetail");
 }
 
