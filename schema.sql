@@ -297,9 +297,13 @@ create table if not exists public.incident_reports (
   machine text not null check (length(trim(machine)) between 1 and 120),
   zone text not null check (length(trim(zone)) between 1 and 160),
   description text not null check (length(trim(description)) between 1 and 4000),
-  created_by uuid not null references public.profiles(user_id) on delete restrict,
-  created_at timestamptz not null default now()
+  created_by uuid references public.profiles(user_id) on delete restrict,
+  created_by_discord_id text,
+  created_by_discord_name text,
+  created_at timestamptz not null default now(),
+  constraint incident_reports_actor_required check (created_by is not null or created_by_discord_id is not null)
 );
+create index if not exists incident_reports_discord_actor_idx on public.incident_reports(created_by_discord_id) where created_by_discord_id is not null;
 create index if not exists incident_reports_created_at_idx on public.incident_reports(created_at desc);
 create index if not exists incident_reports_machine_idx on public.incident_reports(lower(machine));
 alter table public.incident_reports enable row level security;
