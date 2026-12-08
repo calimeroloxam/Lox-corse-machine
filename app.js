@@ -102,7 +102,7 @@ $("incidentSave").addEventListener("click",async()=>{
 });
 async function loadIncidentReports(){
  const list=$("incidentReports");list.innerHTML='<p class="muted">Chargement des incidents…</p>';
- const {data,error}=await db.from("incident_reports").select("id,contact_phone,machine,zone,description,undefined").order("created_at",{ascending:false}).limit(200);
+ const {data,error}=await db.from("incident_reports").select("id,contact_phone,machine,zone,description,created_at,created_by,created_by_discord_name,profiles(display_name)").order("created_at",{ascending:false}).limit(200);
  if(error){list.innerHTML='<p class="error">Historique indisponible : '+escapeHtml(error.message)+'</p>';return false;}
  if(!data||!data.length){list.innerHTML='<p class="muted">Aucun incident enregistré.</p>';return;}
  list.innerHTML=data.map(item=>'<button type="button" class="history-item incident-entry" data-incident-id="'+escapeHtml(item.id)+'"><strong>'+escapeHtml(item.machine)+'</strong><p>'+escapeHtml(item.zone)+' · '+new Date(item.created_at).toLocaleString("fr-FR")+'</p><p>Contact : '+escapeHtml(item.contact_phone)+'</p></button>').join("");
