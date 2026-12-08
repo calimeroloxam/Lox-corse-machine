@@ -41,6 +41,52 @@ Deno.serve(async (req: Request) => {
   const action = parts[0] || "";
   const id = parts[1] || "";
 
+  if ((interaction.type === 3 && action === "incident_register_start") ||
+      (interaction.type === 5 && action === "incident_register_submit")) {
+    const channelResponse = await fetch("https://discord.com/api/v10/channels/" + interaction.channel_id, {
+      headers: { Authorization: "Bot " + token },
+    });
+    if (!channelResponse.ok) return ephemeral("Impossible de vérifier le salon de dépannage.");
+    const sourceChannel = await channelResponse.json();
+    if (String(sourceChannel.guild_id || "") !== guildId || sourceChannel.name !== "dépannage") {
+      return ephemeral("Ce formulaire doit être utilisé dans le salon #dépannage.");
+    }
+    if (interaction.type === 3) {
+      return json({ type: 9, data: {
+        custom_id: "incident_register_submit",
+        title: "Créer un dépannage",
+        components: [
+          { type: 1, components: [{ type: 4, custom_id: "contact_phone", label: "Contact (téléphone)", style: 1, min_length: 3, max_length: 40, required: true, placeholder: "Numéro du contact client" }] },
+          { type: 1, components: [{ type: 4, custom_id: "machine", label: "Machine", style: 1, min_length: 1, max_length: 120, required: true, placeholder: "Nom ou numéro de machine" }] },
+          { type: 1, components: [{ type: 4, custom_id: "zone", label: "Zone", style: 1, min_length: 1, max_length: 160, required: true, placeholder: "Zone concernée" }] },
+          { type: 1, components: [{ type: 4, custom_id: "description", label: "Incident", style: 2, min_length: 1, max_length: 4000, required: true, placeholder: "Décris le dépannage" }] },
+        ],
+      } });
+    }
+    const fields = readFields(interaction.data?.components);
+    const contact_phone = String(fields.contact_phone || "").trim();
+    const machine = String(fields.machine || "").trim();
+    const zone = String(fields.zone || "").trim();
+    const description = String(fields.description || "").trim();
+    if (contact_phone.length < 3 || contact_phone.length > 40 ||
+        !machine || machine.length > 120 || !zone || zone.length > 160 ||
+        !description || description.length > 4000) {
+      return ephemeral("Formulaire incomplet ou trop long. Vérifie les quatre champs et recommence.");
+    }
+    const discordUser = interaction.member?.user || interaction.user || {};
+    const discordName = String(discordUser.global_name || discordUser.username || ("Discord " + actorId)).slice(0, 100);
+    const { data: incident, error: incidentError } = await admin.from("incident_reports").insert({
+      contact_phone, machine, zone, description,
+      created_by_discord_id: actorId,
+      created_by_discord_name: discordName,
+    }).select("id").single();
+    if (incidentError || !incident) {
+      console.error("Création dépannage Discord impossible:", incidentError?.message || "aucun enregistrement retourné");
+      return ephemeral("Le dépannage n'a pas pu être enregistré. Réessaie ou utilise l'application.");
+    }
+    return ephemeral("Dépannage enregistré dans le registre Incident de l'application. La pastille rouge le signalera à la prochaine actualisation.");
+  }
+
   if (interaction.type === 3 && action === "transport_contract_start" && isUuid(id)) {
     const { data: operation, error: operationError } = await admin.from("operations")
       .select("id,movement_category,transport_contract_number,transport_site,transport_action,machines(name)")
