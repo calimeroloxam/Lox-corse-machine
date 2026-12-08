@@ -74,6 +74,45 @@ const cors = {
                                                                     channels.push(transportChannel);
                                                                   }
                                                                 }
+                                                                let depannageChannel: any = channels.find((c: any) => c.type === 0 && c.name === "dépannage" && !c.parent_id);
+                                                                if (!depannageChannel) {
+                                                                  const createdDepannage = await fetch("https://discord.com/api/v10/guilds/" + guildId + "/channels", {
+                                                                    method: "POST",
+                                                                    headers: { ...discordHeaders, "Content-Type": "application/json" },
+                                                                    body: JSON.stringify({ name: "dépannage", type: 0, topic: "Création des dépannages depuis Discord — registre Incident de l'application" }),
+                                                                  });
+                                                                  if (!createdDepannage.ok) {
+                                                                    console.error("Création du salon #dépannage impossible (" + createdDepannage.status + ").");
+                                                                  } else {
+                                                                    depannageChannel = await createdDepannage.json();
+                                                                    channels.push(depannageChannel);
+                                                                  }
+                                                                }
+                                                                if (depannageChannel) {
+                                                                  try {
+                                                                    const recentResponse = await fetch("https://discord.com/api/v10/channels/" + depannageChannel.id + "/messages?limit=50", { headers: discordHeaders });
+                                                                    const recentMessages = recentResponse.ok ? await recentResponse.json() : [];
+                                                                    const hasForm = Array.isArray(recentMessages) && recentMessages.some((message: any) =>
+                                                                      (message.components || []).some((row: any) =>
+                                                                        (row.components || []).some((component: any) => component.custom_id === "incident_register_start")
+                                                                      )
+                                                                    );
+                                                                    if (!hasForm) {
+                                                                      const panelResponse = await fetch("https://discord.com/api/v10/channels/" + depannageChannel.id + "/messages", {
+                                                                        method: "POST",
+                                                                        headers: { ...discordHeaders, "Content-Type": "application/json" },
+                                                                        body: JSON.stringify({
+                                                                          content: "🛠️ **Créer un dépannage**\nClique sur le bouton ci-dessous et renseigne les quatre informations. Le dépannage sera ajouté directement au registre Incident de l'application, avec la même pastille rouge de notification.",
+                                                                          allowed_mentions: { parse: [] },
+                                                                          components: [{ type: 1, components: [{ type: 2, style: 1, label: "Créer un dépannage", custom_id: "incident_register_start" }] }],
+                                                                        }),
+                                                                      });
+                                                                      if (!panelResponse.ok) console.error("Publication du formulaire #dépannage impossible (" + panelResponse.status + ").");
+                                                                    }
+                                                                  } catch (panelError) {
+                                                                    console.error("Initialisation du formulaire #dépannage impossible:", panelError);
+                                                                  }
+                                                                }
                                                                 let interDepart: any = null, interRetour: any = null, continentDepart: any = null, continentRetour: any = null;
                                                                 try {
                                                                   async function ensureCategory(name: string) {
