@@ -9,7 +9,7 @@ const CAMERA_READY_KEY = "loxcorse_camera_ready";
 const INCIDENT_SEEN_PREFIX = "loxcorse_incidents_seen_";
 let db=null, user=null, profile=null, device=null, kind="depart", movementCategory="location", forms=[], activeIndex=0, stream=null, pendingRequestId=null, selectedIncident=null;
 
-const screens=["config","login","home","admin","operation","incidentAdd","incidentList","incidentDetail"];
+const screens=["config","login","home","admin","operation","incidentAdd","incidentList","incidentDetail","vehicleDeparture","vehicleReturn"];
 function show(name){screens.forEach(id=>$(id).classList.toggle("hidden",id!==name))}
 function notify(message){$("toast").textContent=message;$("toast").classList.remove("hidden");setTimeout(()=>$("toast").classList.add("hidden"),3200)}
 function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -74,7 +74,60 @@ async function enterHome(){
  $("operatorName").textContent="Connecté : "+profile.display_name; $("adminBtn").classList.toggle("hidden",profile.role!=="admin");
  show("home");$("historyPanel").classList.add("hidden");$("historyToggle").setAttribute("aria-expanded","false");
  db.functions.invoke("process-discord-jobs",{body:{}}).catch(()=>{});
+ loadVehicleData().catch(()=>{});
 }
+
+let vehiclePending=[],vehicleOpen=[],vehicleRequestSelected=null,vehicleRecordSelected=null;
+async function vehicleCall(action,payload={}){const {data,error}=await db.functions.invoke("vehicle-workflow",{body:{action,...payload}});if(error)throw error;if(!data?.success)throw new Error(data?.error||"Action véhicule impossible.");return data;}
+async function loadVehicleData(){
+ if(!db||!user)return;
+ try{
+  const data=await vehicleCall("list");vehiclePending=data.pending||[];vehicleOpen=data.open||[];
+  const badge=$("vehiclePendingBadge");badge.textContent=vehiclePending.length>99?"99+":String(vehiclePending.length);badge.classList.toggle("hidden",vehiclePending.length===0);
+  renderVehicleLists();
+ }catch(e){console.warn("Chargement véhicules",e);}
+}
+function renderVehicleLists(){
+ const pending=$("vehiclePendingList"),open=$("vehicleOpenList");
+ pending.innerHTML=vehiclePending.length?vehiclePending.map(r=>'<button class="history-item" data-vrequest="'+escapeHtml(r.id)+'"><strong>Camion '+escapeHtml(r.truck_number)+'</strong><p>Contrat '+escapeHtml(r.contract_number)+' · '+escapeHtml(r.customer_name)+'</p></button>').join(""):'<p class="muted">Aucun départ en attente.</p>';
+ pending.querySelectorAll("[data-vrequest]").forEach(b=>b.addEventListener("click",()=>selectVehicleRequest(b.dataset.vrequest)));
+ open.innerHTML=vehicleOpen.length?vehicleOpen.map(r=>'<button class="history-item" data-vrecord="'+escapeHtml(r.id)+'"><strong>Camion '+escapeHtml(r.truck_number)+'</strong><p>'+escapeHtml(r.registration)+' · Contrat '+escapeHtml(r.contract_number)+' · '+escapeHtml(r.customer_name)+'</p></button>').join(""):'<p class="muted">Aucun départ camion ouvert.</p>';
+ open.querySelectorAll("[data-vrecord]").forEach(b=>b.addEventListener("click",()=>selectVehicleRecord(b.dataset.vrecord)));
+}
+function selectVehicleRequest(id){
+ vehicleRequestSelected=vehiclePending.find(r=>r.id===id);if(!vehicleRequestSelected)return;
+ $("vehicleStartTitle").textContent="Départ camion "+vehicleRequestSelected.truck_number;
+ $("vehicleStartInfo").textContent="Contrat "+vehicleRequestSelected.contract_number+" · "+vehicleRequestSelected.customer_name;
+ $("vehicleRegistration").value="";$("vehicleDepartureOdo").value="";$("vehicleDepartureFuel").value="1";$("vehicleDepartureFuelLabel").textContent="Plein";$("vehicleDepartureObservation").value="";$("vehicleStartMessage").textContent="";
+ $("vehicleStartForm").classList.remove("hidden");
+}
+function selectVehicleRecord(id){
+ vehicleRecordSelected=vehicleOpen.find(r=>r.id===id);if(!vehicleRecordSelected)return;
+ $("vehicleReturnInfo").textContent="Camion "+vehicleRecordSelected.truck_number+" · "+vehicleRecordSelected.registration+" · Départ "+new Date(vehicleRecordSelected.departure_at).toLocaleString("fr-FR");
+ $("vehicleReturnOdo").value="";$("vehicleReturnFuel").value="1";$("vehicleReturnFuelLabel").textContent="Plein";$("vehicleBillableLiters").value="0";$("vehicleReturnObservation").value="";$("vehicleReturnIncident").checked=false;$("vehicleReturnIncidentDescription").value="";$("vehicleReturnIncidentWrap").classList.add("hidden");$("vehicleReturnMessage").textContent="";
+ $("vehicleReturnForm").classList.remove("hidden");
+}
+$("vehicleDepartBtn").addEventListener("click",async()=>{show("vehicleDeparture");$("vehicleStartForm").classList.add("hidden");await loadVehicleData();});
+$("vehicleReturnBtn").addEventListener("click",async()=>{show("vehicleReturn");$("vehicleReturnForm").classList.add("hidden");await loadVehicleData();});
+document.querySelectorAll(".vehicleHomeBack").forEach(b=>b.addEventListener("click",()=>show("home")));
+$("vehicleDepartureFuel").addEventListener("input",e=>{$("vehicleDepartureFuelLabel").textContent=Math.round(Number(e.target.value)*100)+" %";});
+$("vehicleReturnFuel").addEventListener("input",e=>{$("vehicleReturnFuelLabel").textContent=Math.round(Number(e.target.value)*100)+" %";});
+$("vehicleReturnIncident").addEventListener("change",e=>$("vehicleReturnIncidentWrap").classList.toggle("hidden",!e.target.checked));
+$("vehicleStartSubmit").addEventListener("click",async()=>{
+ const b=$("vehicleStartSubmit"),message=$("vehicleStartMessage");message.textContent="";
+ try{if(!vehicleRequestSelected)throw new Error("Choisis une demande.");b.disabled=true;b.textContent="Enregistrement…";
+ await vehicleCall("start",{request_id:vehicleRequestSelected.id,registration:$("vehicleRegistration").value,departure_odometer:$("vehicleDepartureOdo").value,departure_fuel:$("vehicleDepartureFuel").value,observation:$("vehicleDepartureObservation").value});
+ notify("Départ camion enregistré.");$("vehicleStartForm").classList.add("hidden");await loadVehicleData();
+ }catch(e){message.textContent=e.message||"Erreur.";}finally{b.disabled=false;b.textContent="Valider le départ";}
+});
+$("vehicleReturnSubmit").addEventListener("click",async()=>{
+ const b=$("vehicleReturnSubmit"),message=$("vehicleReturnMessage");message.textContent="";
+ try{if(!vehicleRecordSelected)throw new Error("Choisis un camion.");b.disabled=true;b.textContent="Enregistrement…";
+ await vehicleCall("return",{record_id:vehicleRecordSelected.id,return_odometer:$("vehicleReturnOdo").value,return_fuel:$("vehicleReturnFuel").value,return_billable_liters:$("vehicleBillableLiters").value,observation:$("vehicleReturnObservation").value,incident:$("vehicleReturnIncident").checked,incident_description:$("vehicleReturnIncidentDescription").value});
+ notify("Retour camion enregistré.");$("vehicleReturnForm").classList.add("hidden");await loadVehicleData();
+ }catch(e){message.textContent=e.message||"Erreur.";}finally{b.disabled=false;b.textContent="Valider le retour";}
+});
+
 $("refresh").addEventListener("click",loadHistory);
 $("historyToggle").addEventListener("click",async()=>{const panel=$("historyPanel"),opening=panel.classList.contains("hidden");panel.classList.toggle("hidden",!opening);$("historyToggle").setAttribute("aria-expanded",String(opening));if(opening)await loadHistory();});
 
