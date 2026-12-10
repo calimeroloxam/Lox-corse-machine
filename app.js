@@ -295,6 +295,9 @@ if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.ser
 boot().catch(e=>{console.error(e);show("login");$("loginError").textContent=e.message});
 
 
+$("uploadVehiclePdfTemplate").addEventListener("click",async()=>{
+ const file=$("vehiclePdfTemplateFile").files?.[0],status=$("vehiclePdfTemplateStatus"),button=$("uploadVehiclePdfTemplate");status.textContent="";if(profile?.role!=="admin"){status.textContent="Accès réservé au responsable.";return;}if(!file||file.type!=="application/pdf"){status.textContent="Choisis la fiche originale au format PDF.";return;}if(file.size>15*1024*1024){status.textContent="Le PDF dépasse 15 Mo.";return;}button.disabled=true;button.textContent="Envoi…";try{const {error}=await db.storage.from("vehicle-documents").upload("template/fiche-controle.pdf",file,{upsert:true,contentType:"application/pdf"});if(error)throw error;status.textContent="Modèle PDF enregistré.";}catch(e){status.textContent="Enregistrement impossible : "+e.message;}finally{button.disabled=false;button.textContent="Enregistrer la fiche PDF originale";}
+});
 async function openAdmin(){
  if(profile.role!=="admin"){notify("Accès réservé au responsable.");return;}
  show("admin");
