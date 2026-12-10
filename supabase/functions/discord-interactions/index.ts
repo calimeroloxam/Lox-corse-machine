@@ -41,6 +41,54 @@ Deno.serve(async (req: Request) => {
   const action = parts[0] || "";
   const id = parts[1] || "";
 
+  if ((interaction.type === 3 && action === "vehicle_request_start") ||
+      (interaction.type === 5 && action === "vehicle_request_submit")) {
+    const channelResponse = await fetch("https://discord.com/api/v10/channels/" + interaction.channel_id, { headers: { Authorization: "Bot " + token } });
+    if (!channelResponse.ok) return ephemeral("Impossible de vérifier le salon des départs camion.");
+    const sourceChannel = await channelResponse.json();
+    if (String(sourceChannel.guild_id || "") !== guildId || sourceChannel.name !== "départ-camions") return ephemeral("Utilise le salon #départ-camions.");
+    if (interaction.type === 3) return json({ type: 9, data: {
+      custom_id: "vehicle_request_submit", title: "Demande de départ camion",
+      components: [
+        { type: 1, components: [{ type: 4, custom_id: "contract_number", label: "Numéro de contrat", style: 1, min_length: 1, max_length: 100, required: true }] },
+        { type: 1, components: [{ type: 4, custom_id: "customer_name", label: "Nom du client", style: 1, min_length: 1, max_length: 160, required: true }] },
+        { type: 1, components: [{ type: 4, custom_id: "truck_number", label: "Numéro du camion", style: 1, min_length: 1, max_length: 80, required: true }] }
+      ]
+    }});
+    const fields = readFields(interaction.data?.components);
+    const contract = String(fields.contract_number || "").trim();
+    const customer = String(fields.customer_name || "").trim();
+    const truck = String(fields.truck_number || "").trim();
+    if (!contract || !customer || !truck) return ephemeral("Les trois champs sont obligatoires.");
+    const { data: request, error } = await admin.from("vehicle_departure_requests").insert({
+      contract_number: contract, customer_name: customer, truck_number: truck, status: "pending",
+      created_by_discord_id: actorId, created_by_discord_name: String(interaction.member?.user?.global_name || interaction.member?.user?.username || interaction.user?.username || "Discord"),
+      discord_channel_id: interaction.channel_id
+    }).select("*").single();
+    if (error || !request) { console.error("vehicle request insert", error); return ephemeral("Impossible d'enregistrer la demande. Préviens le responsable."); }
+    const messageResponse = await fetch("https://discord.com/api/v10/channels/" + interaction.channel_id + "/messages", {
+      method: "POST", headers: { Authorization: "Bot " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        content: "🚚 **Demande de départ camion**\n**Camion :** " + truck + "\n**Contrat :** " + contract + "\n**Client :** " + customer + "\n**Statut :** En attente dans l'application.",
+        allowed_mentions: { parse: [] },
+        components: [{ type: 1, components: [
+          { type: 2, style: 4, label: "Annuler le départ", custom_id: "vehicle_request_cancel:" + request.id },
+          { type: 2, style: 2, label: "Modifier le camion", custom_id: "vehicle_request_edit:" + request.id }
+        ] }]
+      })
+    });
+    if (messageResponse.ok) {
+      const msg = await messageResponse.json();
+      await admin.from("vehicle_departure_requests").update({ discord_message_id: msg.id }).eq("id", request.id);
+    }
+    return ephemeral("Demande de départ créée. Elle est visible dans l'application des techniciens.");
+  }
+  if (interaction.type === 3 && action === "vehicle_request_cancel" && isUuid(id)) {
+    const { data: cancelled, error } = await admin.from("vehicle_departure_requests").update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("id", id).eq("status", "pending").select("id").maybeSingle();
+    if (error) return ephemeral("Annulation impossible.");
+    if (!cancelled) return ephemeral("Cette demande n'est plus en attente.");
+    return ephemeral("Demande de départ annulée. La trace est conservée.");
+  }
   if ((interaction.type === 3 && action === "incident_register_start") ||
       (interaction.type === 5 && action === "incident_register_submit")) {
     const channelResponse = await fetch("https://discord.com/api/v10/channels/" + interaction.channel_id, {
