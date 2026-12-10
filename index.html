@@ -85,7 +85,11 @@
         <label>Litres à facturer<input id="vehicleBillableLiters" type="number" min="0" step="0.1" value="0"></label>
         <label>Observation facultative<textarea id="vehicleReturnObservation" maxlength="2000"></textarea></label>
         <label class="inline-check"><input id="vehicleReturnIncident" type="checkbox"> Incident constaté</label>
-        <label id="vehicleReturnIncidentWrap" class="hidden">Description de l'incident<textarea id="vehicleReturnIncidentDescription" maxlength="3000"></textarea></label>
+        <div id="vehicleReturnIncidentWrap" class="hidden">
+          <label>Téléphone du contact client<input id="vehicleReturnIncidentPhone" type="tel" maxlength="40"></label>
+          <label>Zone concernée<input id="vehicleReturnIncidentZone" type="text" maxlength="160"></label>
+          <label>Description de l'incident<textarea id="vehicleReturnIncidentDescription" maxlength="3000"></textarea></label>
+        </div>
         <p id="vehicleReturnMessage" class="error"></p>
         <button id="vehicleReturnSubmit" class="validate">Valider le retour</button>
       </section>
