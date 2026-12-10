@@ -12,17 +12,17 @@ async function buildPdf(db:any,r:any,phase:string){
  const draw=(s:any,x:number,y:number,size=8,b=false)=>{if(s!==null&&s!==undefined&&String(s)!=="")page.drawText(String(s).slice(0,100),{x,y,size,font:b?bold:font,color:rgb(.08,.08,.08),maxWidth:210});};
  // Superposition sur le scan original (page A4, points PDF).
  draw(r.contract_number,105,799,9,true);draw(r.customer_name,105,781,9);
- draw(r.truck_number,330,705,8);const {data:operator}=await db.from("profiles").select("display_name").eq("user_id",r.departure_by).maybeSingle();draw(operator?.display_name||"",380,705,8);draw(r.registration,48,642,9,true);
+ const {data:operator}=await db.from("profiles").select("display_name").eq("user_id",r.departure_by).maybeSingle();draw(operator?.display_name||"",365,705,8);draw(r.registration,48,642,9,true);
  draw(frDate(r.departure_at),180,642,8);draw(frTime(r.departure_at),257,642,8);
  draw(r.departure_odometer,55,624,9,true);draw(Math.round(Number(r.departure_fuel)*100)+" %",135,603,8,true);
  if(r.departure_observation)draw("Départ : "+r.departure_observation,48,555,7);
- if(r.departure_signature_data){try{const b64=String(r.departure_signature_data).split(",").pop();const sig=await pdf.embedPng(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)));page.drawImage(sig,{x:290,y:90,width:125,height:42});}catch(e){console.warn("signature départ non intégrée",e);}}
+ if(r.departure_signature_data){try{const b64=String(r.departure_signature_data).split(",").pop();const sig=await pdf.embedPng(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)));page.drawImage(sig,{x:170,y:90,width:115,height:42});}catch(e){console.warn("signature départ non intégrée",e);}}
  if(phase==="return"){
   draw(frDate(r.returned_at),372,642,8);draw(frTime(r.returned_at),480,642,8);
   draw(r.return_odometer,372,624,9,true);draw(Math.round(Number(r.return_fuel)*100)+" %",445,603,8,true);
   draw(String(r.return_billable_liters??0)+" L à facturer",370,585,7);
   if(r.return_observation)draw("Retour : "+r.return_observation,48,540,7);
-  if(r.return_signature_data){try{const b64=String(r.return_signature_data).split(",").pop();const sig=await pdf.embedPng(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)));page.drawImage(sig,{x:500,y:90,width:120,height:42});}catch(e){console.warn("signature retour non intégrée",e);}}
+  if(r.return_signature_data){try{const b64=String(r.return_signature_data).split(",").pop();const sig=await pdf.embedPng(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)));page.drawImage(sig,{x:430,y:90,width:115,height:42});}catch(e){console.warn("signature retour non intégrée",e);}}
  }
  return new Uint8Array(await pdf.save());
 }
