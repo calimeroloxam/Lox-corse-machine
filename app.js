@@ -91,11 +91,9 @@ async function loadVehicleData(){
  }catch(e){console.warn("Chargement véhicules",e);}
 }
 function renderVehicleLists(){
- const pending=$("vehiclePendingList"),open=$("vehicleOpenList");
+ const pending=$("vehiclePendingList");
  pending.innerHTML=vehiclePending.length?vehiclePending.map(r=>'<button class="history-item" data-vrequest="'+escapeHtml(r.id)+'"><strong>Camion '+escapeHtml(r.truck_number)+'</strong><p>Contrat '+escapeHtml(r.contract_number)+' · '+escapeHtml(r.customer_name)+'</p></button>').join(""):'<p class="muted">Aucun départ en attente.</p>';
  pending.querySelectorAll("[data-vrequest]").forEach(b=>b.addEventListener("click",()=>selectVehicleRequest(b.dataset.vrequest)));
- open.innerHTML=vehicleOpen.length?vehicleOpen.map(r=>'<button class="history-item" data-vrecord="'+escapeHtml(r.id)+'"><strong>Camion '+escapeHtml(r.truck_number)+'</strong><p>'+escapeHtml(r.registration)+' · Contrat '+escapeHtml(r.contract_number)+' · '+escapeHtml(r.customer_name)+'</p></button>').join(""):'<p class="muted">Aucun départ camion ouvert.</p>';
- open.querySelectorAll("[data-vrecord]").forEach(b=>b.addEventListener("click",()=>selectVehicleRecord(b.dataset.vrecord)));
 }
 function selectVehicleRequest(id){
  vehicleRequestSelected=vehiclePending.find(r=>r.id===id);if(!vehicleRequestSelected)return;
