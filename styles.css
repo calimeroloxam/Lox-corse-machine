@@ -86,3 +86,13 @@ html, body, body *{touch-action:pan-x pan-y;}
 
 /* Pastille de nouveaux incidents, style notification mobile */
 .incident-badge{display:inline-flex;align-items:center;justify-content:center;min-width:23px;height:23px;padding:0 7px;border-radius:999px;background:#e52329;color:#fff;font-size:12px;font-weight:900;line-height:1;box-shadow:0 1px 4px #e5232940}
+
+.vehicle-shortcuts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.vehicle-shortcuts .history-toggle{margin:0;justify-content:center;min-height:54px;font-size:13px}
+.vehicle-shortcuts .incident-badge{margin-left:5px}
+#vehicleStartForm label,#vehicleReturnForm label{display:block;margin:12px 0;font-weight:700}
+#vehicleStartForm input:not([type=range]),#vehicleReturnForm input:not([type=range]),#vehicleStartForm textarea,#vehicleReturnForm textarea{display:block;width:100%;margin-top:5px}
+#vehicleStartForm input[type=range],#vehicleReturnForm input[type=range]{width:100%;accent-color:#e52329}
+#vehicleStartForm output,#vehicleReturnForm output{float:right;color:#e52329}
+#vehicleStartForm .validate,#vehicleReturnForm .validate{width:100%;min-height:54px}
+.vehicleHomeBack{margin:8px 0}
