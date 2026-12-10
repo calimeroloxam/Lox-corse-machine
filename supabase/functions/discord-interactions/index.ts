@@ -162,7 +162,7 @@ Deno.serve(async (req: Request) => {
     if (updateError) return ephemeral("Modification impossible.");
     if (request.discord_channel_id && request.discord_message_id) await fetch("https://discord.com/api/v10/channels/" + request.discord_channel_id + "/messages/" + request.discord_message_id, {
       method: "PATCH", headers: { Authorization: "Bot " + token, "Content-Type": "application/json" },
-      body: JSON.stringify({ content: "🚚 **Demande de départ camion**\\n**Camion :** " + truck + "\\nNuméro modifié par le comptoir. La demande reste en attente.", allowed_mentions: { parse: [] } })
+      body: JSON.stringify({ content: "🚚 **Demande de départ camion**\n**Camion :** " + truck + "\\nNuméro modifié par le comptoir. La demande reste en attente.", allowed_mentions: { parse: [] } })
     });
     return ephemeral("Numéro de camion modifié.");
   }
@@ -199,7 +199,7 @@ Deno.serve(async (req: Request) => {
   if (interaction.type === 3 && action === "vehicle_record_close_confirm" && isUuid(id)) {
     const messageId = parts[2] || "";
     const { data: record, error } = await admin.from("vehicle_records").select("*").eq("id", id).maybeSingle();
-    if (error || !record || record.status !== "open" || !/^\\d{17,20}$/.test(messageId) || String(record.discord_channel_id || "") !== String(interaction.channel_id || "") || String(record.discord_message_id || "") !== messageId) return ephemeral("Ce départ n'est plus ouvert ou la confirmation ne correspond pas au ticket.");
+    if (error || !record || record.status !== "open" || !/^\d{17,20}$/.test(messageId) || String(record.discord_channel_id || "") !== String(interaction.channel_id || "") || String(record.discord_message_id || "") !== messageId) return ephemeral("Ce départ n'est plus ouvert ou la confirmation ne correspond pas au ticket.");
     const now = new Date().toISOString();
     const actor = interaction.member?.user || interaction.user || {};
     const actorName = String(actor.global_name || actor.username || ("Discord " + actorId)).slice(0, 80);
@@ -216,7 +216,7 @@ Deno.serve(async (req: Request) => {
     catch (e) { console.error("PDF fermeture camion", e); pdfMessage = " Le PDF final n'a pas pu être joint : " + (e instanceof Error ? e.message : "erreur inconnue"); }
     await fetch("https://discord.com/api/v10/channels/" + record.discord_channel_id + "/messages/" + messageId, {
       method: "PATCH", headers: { Authorization: "Bot " + token, "Content-Type": "application/json" },
-      body: JSON.stringify({ content: "✅ **Départ camion fermé exceptionnellement par le comptoir**\\n**Camion :** " + record.truck_number + "\\n**Contrat :** " + record.contract_number + "\\n**Client :** " + record.customer_name + "\\n**Retour automatique :** kilométrage et carburant identiques au départ." + pdfMessage, components: [], allowed_mentions: { parse: [] } })
+      body: JSON.stringify({ content: "✅ **Départ camion fermé exceptionnellement par le comptoir**\n**Camion :** " + record.truck_number + "\n**Contrat :** " + record.contract_number + "\n**Client :** " + record.customer_name + "\n**Retour automatique :** kilométrage et carburant identiques au départ." + pdfMessage, components: [], allowed_mentions: { parse: [] } })
     });
     return ephemeral("Départ fermé exceptionnellement. La trace du départ et le retour automatique sont conservés." + pdfMessage);
   }
