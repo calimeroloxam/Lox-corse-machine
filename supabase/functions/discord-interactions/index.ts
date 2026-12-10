@@ -149,10 +149,12 @@ Deno.serve(async (req: Request) => {
   if ((interaction.type === 3 && action === "vehicle_request_edit" && isUuid(id)) ||
       (interaction.type === 5 && action === "vehicle_request_edit_submit" && isUuid(id))) {
     const { data: request, error } = await admin.from("vehicle_departure_requests").select("id,status,truck_number,discord_channel_id,discord_message_id").eq("id", id).maybeSingle();
-    if (error || !request || request.status !== "pending") return ephemeral("Cette demande n'est plus modifiable.");
-    if (interaction.type === 3) return json({ type: 9, data: { custom_id: "vehicle_request_edit_submit:" + id, title: "Modifier le numéro camion", components: [
+    if (error || !request || request.status !== "pending" || String(request.discord_channel_id || "") !== String(interaction.channel_id || "")) return ephemeral("Cette demande n'est plus modifiable depuis ce salon.");
+    if (interaction.type === 3 && String(request.discord_message_id || "") !== String(interaction.message?.id || "")) return ephemeral("Ce bouton ne correspond pas au ticket officiel.");
+    if (interaction.type === 3) return json({ type: 9, data: { custom_id: "vehicle_request_edit_submit:" + id + ":" + String(request.discord_message_id || ""), title: "Modifier le numéro camion", components: [
       { type: 1, components: [{ type: 4, custom_id: "truck_number", label: "Nouveau numéro de camion", style: 1, min_length: 1, max_length: 80, required: true, value: request.truck_number }] }
     ] } });
+    if (String(parts[2] || "") !== String(request.discord_message_id || "")) return ephemeral("Cette modification ne correspond plus au ticket officiel.");
     const fields = readFields(interaction.data?.components);
     const truck = String(fields.truck_number || "").trim();
     if (!truck) return ephemeral("Saisis le numéro de camion.");
@@ -177,7 +179,7 @@ Deno.serve(async (req: Request) => {
   if (interaction.type === 3 && action === "vehicle_request_cancel" && isUuid(id)) {
     const messageId = parts[2] || "";
     const { data: request, error } = await admin.from("vehicle_departure_requests").select("id,status,discord_channel_id,discord_message_id").eq("id", id).maybeSingle();
-    if (error || !request || request.status !== "pending" || !/^\\d{17,20}$/.test(messageId) || String(request.discord_channel_id || "") !== String(interaction.channel_id || "") || String(request.discord_message_id || "") !== messageId) return ephemeral("Cette demande n'est plus annulable.");
+    if (error || !request || request.status !== "pending" || !/^\d{17,20}$/.test(messageId) || String(request.discord_channel_id || "") !== String(interaction.channel_id || "") || String(request.discord_message_id || "") !== messageId) return ephemeral("Cette demande n'est plus annulable.");
     const { data: cancelled, error: cancelError } = await admin.from("vehicle_departure_requests").update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("id", id).eq("status", "pending").select("id").maybeSingle();
     if (cancelError) return ephemeral("Annulation impossible.");
     if (!cancelled) return ephemeral("Cette demande n'est plus en attente.");
