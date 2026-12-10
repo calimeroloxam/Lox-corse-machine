@@ -1,12 +1,75 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { PDFDocument, StandardFonts } from "https://esm.sh/pdf-lib@1.17.1";
+import { PDFDocument, StandardFonts, rgb } from "https://esm.sh/pdf-lib@1.17.1";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "content-type, x-signature-ed25519, x-signature-timestamp",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+
+
+function vehicleFrDate(v: string): string {
+  return new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short" }).format(new Date(v));
+}
+function vehicleFrTime(v: string): string {
+  return new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" }).format(new Date(v));
+}
+async function buildVehiclePdf(db: any, r: any): Promise<Uint8Array> {
+  const { data: blob, error } = await db.storage.from("vehicle-documents").download("template/fiche-controle.pdf");
+  if (error || !blob) throw new Error("Modèle PDF absent : importe la fiche originale depuis l'administration.");
+  const pdf = await PDFDocument.load(await blob.arrayBuffer());
+  const pages = pdf.getPages();
+  if (!pages.length) throw new Error("Le modèle PDF ne contient aucune page.");
+  const page = pages[0], font = await pdf.embedFont(StandardFonts.Helvetica), bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const draw = (value: any, x: number, y: number, size = 8, strong = false) => {
+    if (value !== null && value !== undefined && String(value) !== "") page.drawText(String(value).slice(0, 100), { x, y, size, font: strong ? bold : font, color: rgb(.08, .08, .08), maxWidth: 210 });
+  };
+  draw(r.contract_number, 105, 799, 9, true); draw(r.customer_name, 105, 781, 9);
+  const { data: operator } = await db.from("profiles").select("display_name").eq("user_id", r.departure_by).maybeSingle();
+  draw(operator?.display_name || "", 365, 705, 8); draw(r.registration, 48, 642, 9, true);
+  draw(vehicleFrDate(r.departure_at), 180, 650, 7); draw(vehicleFrTime(r.departure_at), 257, 650, 7);
+  draw(r.departure_odometer, 55, 628, 9, true);
+  const fuelMark = (value: number, cx: number) => {
+    const angle = Math.PI * (1 - Math.max(0, Math.min(1, value)));
+    page.drawCircle({ x: cx + 25 * Math.cos(angle), y: 607 + 25 * Math.sin(angle), size: 3, color: rgb(.9, .08, .1) });
+  };
+  fuelMark(Number(r.departure_fuel), 261);
+  if (r.departure_observation) draw("Départ : " + r.departure_observation, 48, 270, 7);
+  if (r.departure_signature_data) {
+    try {
+      const encoded = String(r.departure_signature_data).split(",").pop() || "";
+      const sig = await pdf.embedPng(Uint8Array.from(atob(encoded), c => c.charCodeAt(0)));
+      page.drawImage(sig, { x: 170, y: 185, width: 115, height: 42 });
+    } catch (e) { console.warn("signature départ non intégrée", e); }
+  }
+  draw(vehicleFrDate(r.returned_at), 372, 650, 7); draw(vehicleFrTime(r.returned_at), 480, 650, 7);
+  draw(r.return_odometer, 372, 628, 9, true); fuelMark(Number(r.return_fuel), 483);
+  if (r.return_observation) draw("Retour : " + String(r.return_observation || "") + (Number(r.return_billable_liters) > 0 ? " · " + String(r.return_billable_liters) + " L à facturer" : ""), 48, 255, 7);
+  if (r.return_signature_data) {
+    try {
+      const encoded = String(r.return_signature_data).split(",").pop() || "";
+      const sig = await pdf.embedPng(Uint8Array.from(atob(encoded), c => c.charCodeAt(0)));
+      page.drawImage(sig, { x: 430, y: 185, width: 115, height: 42 });
+    } catch (e) { console.warn("signature retour non intégrée", e); }
+  }
+  return new Uint8Array(await pdf.save());
+}
+async function attachVehicleFinalPdf(db: any, r: any, token: string): Promise<string> {
+  if (!r.discord_channel_id || !r.discord_message_id) throw new Error("Message Discord de la demande introuvable.");
+  const bytes = await buildVehiclePdf(db, r);
+  const path = "records/" + r.id + "/retour.pdf";
+  const { error } = await db.storage.from("vehicle-documents").upload(path, new Blob([bytes], { type: "application/pdf" }), { upsert: true, contentType: "application/pdf" });
+  if (error) throw error;
+  const form = new FormData();
+  form.append("payload_json", JSON.stringify({ content: "📄 Fiche camion — départ et retour complétés.", attachments: [] }));
+  form.append("files[0]", new Blob([bytes], { type: "application/pdf" }), "fiche-camion-complete.pdf");
+  const response = await fetch("https://discord.com/api/v10/channels/" + r.discord_channel_id + "/messages/" + r.discord_message_id, { method: "PATCH", headers: { Authorization: "Bot " + token }, body: form });
+  if (!response.ok) throw new Error("Discord refuse la pièce jointe PDF (" + response.status + ").");
+  const { error: saveError } = await db.from("vehicle_records").update({ final_pdf_path: path }).eq("id", r.id);
+  if (saveError) throw saveError;
+  return path;
+}
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -72,7 +135,7 @@ Deno.serve(async (req: Request) => {
         content: "🚚 **Demande de départ camion**\n**Camion :** " + truck + "\n**Contrat :** " + contract + "\n**Client :** " + customer + "\n**Statut :** En attente dans l'application.",
         allowed_mentions: { parse: [] },
         components: [{ type: 1, components: [
-          { type: 2, style: 4, label: "Annuler le départ", custom_id: "vehicle_request_cancel:" + request.id },
+          { type: 2, style: 4, label: "Annuler le départ", custom_id: "vehicle_request_cancel_confirm:" + request.id },
           { type: 2, style: 2, label: "Modifier le camion", custom_id: "vehicle_request_edit:" + request.id }
         ] }]
       })
@@ -86,10 +149,12 @@ Deno.serve(async (req: Request) => {
   if ((interaction.type === 3 && action === "vehicle_request_edit" && isUuid(id)) ||
       (interaction.type === 5 && action === "vehicle_request_edit_submit" && isUuid(id))) {
     const { data: request, error } = await admin.from("vehicle_departure_requests").select("id,status,truck_number,discord_channel_id,discord_message_id").eq("id", id).maybeSingle();
-    if (error || !request || request.status !== "pending") return ephemeral("Cette demande n'est plus modifiable.");
-    if (interaction.type === 3) return json({ type: 9, data: { custom_id: "vehicle_request_edit_submit:" + id, title: "Modifier le numéro camion", components: [
+    if (error || !request || request.status !== "pending" || String(request.discord_channel_id || "") !== String(interaction.channel_id || "")) return ephemeral("Cette demande n'est plus modifiable depuis ce salon.");
+    if (interaction.type === 3 && String(request.discord_message_id || "") !== String(interaction.message?.id || "")) return ephemeral("Ce bouton ne correspond pas au ticket officiel.");
+    if (interaction.type === 3) return json({ type: 9, data: { custom_id: "vehicle_request_edit_submit:" + id + ":" + String(request.discord_message_id || ""), title: "Modifier le numéro camion", components: [
       { type: 1, components: [{ type: 4, custom_id: "truck_number", label: "Nouveau numéro de camion", style: 1, min_length: 1, max_length: 80, required: true, value: request.truck_number }] }
     ] } });
+    if (String(parts[2] || "") !== String(request.discord_message_id || "")) return ephemeral("Cette modification ne correspond plus au ticket officiel.");
     const fields = readFields(interaction.data?.components);
     const truck = String(fields.truck_number || "").trim();
     if (!truck) return ephemeral("Saisis le numéro de camion.");
@@ -97,15 +162,63 @@ Deno.serve(async (req: Request) => {
     if (updateError) return ephemeral("Modification impossible.");
     if (request.discord_channel_id && request.discord_message_id) await fetch("https://discord.com/api/v10/channels/" + request.discord_channel_id + "/messages/" + request.discord_message_id, {
       method: "PATCH", headers: { Authorization: "Bot " + token, "Content-Type": "application/json" },
-      body: JSON.stringify({ content: "🚚 **Demande de départ camion**\\n**Camion :** " + truck + "\\nNuméro modifié par le comptoir. La demande reste en attente.", allowed_mentions: { parse: [] } })
+      body: JSON.stringify({ content: "🚚 **Demande de départ camion**\n**Camion :** " + truck + "\nNuméro modifié par le comptoir. La demande reste en attente.", allowed_mentions: { parse: [] } })
     });
     return ephemeral("Numéro de camion modifié.");
   }
+  if (interaction.type === 3 && action === "vehicle_request_cancel_confirm" && isUuid(id)) {
+    const { data: request, error } = await admin.from("vehicle_departure_requests").select("id,status,discord_channel_id,discord_message_id").eq("id", id).maybeSingle();
+    if (error || !request || request.status !== "pending" || String(request.discord_channel_id || "") !== String(interaction.channel_id || "") || String(request.discord_message_id || "") !== String(interaction.message?.id || "")) return ephemeral("Cette demande n'est plus annulable depuis ce ticket.");
+    const messageId = String(request.discord_message_id);
+    return json({ type: 4, data: { flags: 64, content: "Confirmer l'annulation de cette demande de départ ? La trace restera conservée dans Discord.", components: [{ type: 1, components: [
+      { type: 2, style: 4, label: "Confirmer l'annulation", custom_id: "vehicle_request_cancel:" + id + ":" + messageId },
+      { type: 2, style: 2, label: "Conserver la demande", custom_id: "vehicle_request_cancel_keep:" + id + ":" + messageId }
+    ] }] } });
+  }
+  if (interaction.type === 3 && action === "vehicle_request_cancel_keep" && isUuid(id)) return ephemeral("Demande conservée. Aucun changement effectué.");
   if (interaction.type === 3 && action === "vehicle_request_cancel" && isUuid(id)) {
-    const { data: cancelled, error } = await admin.from("vehicle_departure_requests").update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("id", id).eq("status", "pending").select("id").maybeSingle();
-    if (error) return ephemeral("Annulation impossible.");
+    const messageId = parts[2] || "";
+    const { data: request, error } = await admin.from("vehicle_departure_requests").select("id,status,discord_channel_id,discord_message_id").eq("id", id).maybeSingle();
+    if (error || !request || request.status !== "pending" || !/^\d{17,20}$/.test(messageId) || String(request.discord_channel_id || "") !== String(interaction.channel_id || "") || String(request.discord_message_id || "") !== messageId) return ephemeral("Cette demande n'est plus annulable.");
+    const { data: cancelled, error: cancelError } = await admin.from("vehicle_departure_requests").update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("id", id).eq("status", "pending").select("id").maybeSingle();
+    if (cancelError) return ephemeral("Annulation impossible.");
     if (!cancelled) return ephemeral("Cette demande n'est plus en attente.");
+    await fetch("https://discord.com/api/v10/channels/" + request.discord_channel_id + "/messages/" + messageId, { method: "PATCH", headers: { Authorization: "Bot " + token, "Content-Type": "application/json" }, body: JSON.stringify({ content: "🚫 **Demande de départ annulée par le comptoir.** La trace est conservée.", components: [], allowed_mentions: { parse: [] } }) });
     return ephemeral("Demande de départ annulée. La trace est conservée.");
+  }
+  if (interaction.type === 3 && action === "vehicle_record_close" && isUuid(id)) {
+    const { data: record, error } = await admin.from("vehicle_records").select("*").eq("id", id).maybeSingle();
+    if (error || !record || record.status !== "open" || String(record.discord_channel_id || "") !== String(interaction.channel_id || "") || String(record.discord_message_id || "") !== String(interaction.message?.id || "")) return ephemeral("Ce départ n'est plus ouvert ou ce ticket n'est pas le ticket officiel.");
+    const messageId = String(record.discord_message_id);
+    return json({ type: 4, data: { flags: 64, content: "⚠️ Confirmer la fermeture exceptionnelle du camion " + record.truck_number + " ? Un retour automatique sera créé avec le kilométrage et le carburant du départ.", components: [{ type: 1, components: [
+      { type: 2, style: 4, label: "Confirmer la fermeture", custom_id: "vehicle_record_close_confirm:" + id + ":" + messageId },
+      { type: 2, style: 2, label: "Garder le départ ouvert", custom_id: "vehicle_record_close_keep:" + id + ":" + messageId }
+    ] }] } });
+  }
+  if (interaction.type === 3 && action === "vehicle_record_close_keep" && isUuid(id)) return ephemeral("Départ conservé ouvert. Aucun changement effectué.");
+  if (interaction.type === 3 && action === "vehicle_record_close_confirm" && isUuid(id)) {
+    const messageId = parts[2] || "";
+    const { data: record, error } = await admin.from("vehicle_records").select("*").eq("id", id).maybeSingle();
+    if (error || !record || record.status !== "open" || !/^\d{17,20}$/.test(messageId) || String(record.discord_channel_id || "") !== String(interaction.channel_id || "") || String(record.discord_message_id || "") !== messageId) return ephemeral("Ce départ n'est plus ouvert ou la confirmation ne correspond pas au ticket.");
+    const now = new Date().toISOString();
+    const actor = interaction.member?.user || interaction.user || {};
+    const actorName = String(actor.global_name || actor.username || ("Discord " + actorId)).slice(0, 80);
+    const { data: closed, error: closeError } = await admin.from("vehicle_records").update({
+      return_odometer: record.departure_odometer, return_fuel: record.departure_fuel, return_billable_liters: 0,
+      return_observation: "Fermeture exceptionnelle par le comptoir — " + actorName,
+      return_incident: false, return_incident_description: null, return_signature_data: null,
+      returned_at: now, returned_by: null, status: "closed_by_counter", updated_at: now
+    }).eq("id", id).eq("status", "open").select("*").maybeSingle();
+    if (closeError) return ephemeral("Fermeture impossible. Le départ reste ouvert.");
+    if (!closed) return ephemeral("Ce départ vient déjà d'être clôturé.");
+    let pdfMessage = "";
+    try { await attachVehicleFinalPdf(admin, closed, token); }
+    catch (e) { console.error("PDF fermeture camion", e); pdfMessage = " Le PDF final n'a pas pu être joint : " + (e instanceof Error ? e.message : "erreur inconnue"); }
+    await fetch("https://discord.com/api/v10/channels/" + record.discord_channel_id + "/messages/" + messageId, {
+      method: "PATCH", headers: { Authorization: "Bot " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ content: "✅ **Départ camion fermé exceptionnellement par le comptoir**\n**Camion :** " + record.truck_number + "\n**Contrat :** " + record.contract_number + "\n**Client :** " + record.customer_name + "\n**Retour automatique :** kilométrage et carburant identiques au départ." + pdfMessage, components: [], allowed_mentions: { parse: [] } })
+    });
+    return ephemeral("Départ fermé exceptionnellement. La trace du départ et le retour automatique sont conservés." + pdfMessage);
   }
   if ((interaction.type === 3 && action === "incident_register_start") ||
       (interaction.type === 5 && action === "incident_register_submit")) {

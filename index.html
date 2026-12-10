@@ -77,7 +77,7 @@
     <section id="vehicleReturn" class="hidden">
       <button class="link vehicleHomeBack" type="button">← Accueil</button>
       <div class="welcome"><span class="eyebrow">VÉHICULE UTILITAIRE</span><h1>Retours camion</h1></div>
-      <section class="panel"><div id="vehicleOpenList" class="history">Chargement…</div></section>
+      <section class="panel"><label for="vehicleReturnTruckNumber">Numéro du camion</label><input id="vehicleReturnTruckNumber" type="text" inputmode="text" maxlength="80" placeholder="Saisir le numéro du camion"><button id="vehicleFindReturn" class="secondary" type="button">Rechercher le départ</button><p id="vehicleFindReturnMessage" class="error" role="status"></p></section>
       <section id="vehicleReturnForm" class="panel hidden">
         <h2>Retour camion</h2><p id="vehicleReturnInfo" class="muted"></p>
         <label>Kilométrage au retour<input id="vehicleReturnOdo" type="number" min="0" step="1"></label>
