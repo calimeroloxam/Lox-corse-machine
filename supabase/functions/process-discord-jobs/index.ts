@@ -113,6 +113,24 @@ const cors = {
                                                                     console.error("Initialisation du formulaire #dépannage impossible:", panelError);
                                                                   }
                                                                 }
+                                                                let vehicleChannel: any = channels.find((c: any) => c.type === 0 && c.name === "départ-camions" && !c.parent_id);
+                                                                if (!vehicleChannel) {
+                                                                  const createdVehicle = await fetch("https://discord.com/api/v10/guilds/" + guildId + "/channels", {
+                                                                    method: "POST", headers: { ...discordHeaders, "Content-Type": "application/json" },
+                                                                    body: JSON.stringify({ name: "départ-camions", type: 0, topic: "Demandes de départ des véhicules utilitaires — comptoir" }),
+                                                                  });
+                                                                  if (!createdVehicle.ok) console.error("Création du salon #départ-camions impossible (" + createdVehicle.status + ").");
+                                                                  else { vehicleChannel = await createdVehicle.json(); channels.push(vehicleChannel); }
+                                                                }
+                                                                if (vehicleChannel) {
+                                                                  const recent = await fetch("https://discord.com/api/v10/channels/" + vehicleChannel.id + "/messages?limit=50", { headers: discordHeaders });
+                                                                  const messages = recent.ok ? await recent.json() : [];
+                                                                  const panelExists = Array.isArray(messages) && messages.some((m: any) => (m.components || []).some((r: any) => (r.components || []).some((c: any) => c.custom_id === "vehicle_request_start")));
+                                                                  if (!panelExists) await fetch("https://discord.com/api/v10/channels/" + vehicleChannel.id + "/messages", {
+                                                                    method: "POST", headers: { ...discordHeaders, "Content-Type": "application/json" },
+                                                                    body: JSON.stringify({ content: "🚚 **Demander un départ camion**\nLe comptoir crée ici une demande. Elle apparaîtra dans l’application du technicien.", allowed_mentions: { parse: [] }, components: [{ type: 1, components: [{ type: 2, style: 1, label: "Créer une demande de départ", custom_id: "vehicle_request_start" }] }] })
+                                                                  });
+                                                                }
                                                                 let interDepart: any = null, interRetour: any = null, continentDepart: any = null, continentRetour: any = null;
                                                                 try {
                                                                   async function ensureCategory(name: string) {

@@ -1,0 +1,73 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { PDFDocument, StandardFonts, rgb } from "https://esm.sh/pdf-lib@1.17.1";
+const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
+const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
+const frDate=(v:string)=>new Intl.DateTimeFormat("fr-FR",{timeZone:"Europe/Paris",dateStyle:"short"}).format(new Date(v));
+const frTime=(v:string)=>new Intl.DateTimeFormat("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"}).format(new Date(v));
+async function buildPdf(db:any,r:any,phase:string){
+ const {data:blob,error}=await db.storage.from("vehicle-documents").download("template/fiche-controle.pdf");
+ if(error||!blob)throw new Error("Modèle PDF absent : importe la fiche originale depuis l'administration.");
+ const pdf=await PDFDocument.load(await blob.arrayBuffer()),page=pdf.getPages()[0],font=await pdf.embedFont(StandardFonts.Helvetica),bold=await pdf.embedFont(StandardFonts.HelveticaBold);
+ const draw=(s:any,x:number,y:number,size=8,b=false)=>{if(s!==null&&s!==undefined&&String(s)!=="")page.drawText(String(s).slice(0,100),{x,y,size,font:b?bold:font,color:rgb(.08,.08,.08),maxWidth:210});};
+ // Superposition sur le scan original (page A4, points PDF).
+ draw(r.contract_number,105,799,9,true);draw(r.customer_name,105,781,9);
+ const {data:operator}=await db.from("profiles").select("display_name").eq("user_id",r.departure_by).maybeSingle();draw(operator?.display_name||"",365,705,8);draw(r.registration,48,642,9,true);
+ draw(frDate(r.departure_at),180,650,7);draw(frTime(r.departure_at),257,650,7);
+ draw(r.departure_odometer,55,628,9,true);
+ const fuelMark=(value:number,cx:number)=>{const angle=Math.PI*(1-Math.max(0,Math.min(1,value)));page.drawCircle({x:cx+25*Math.cos(angle),y:607+25*Math.sin(angle),size:3,color:rgb(.9,.08,.1)});};fuelMark(Number(r.departure_fuel),261);
+ if(r.departure_observation)draw("Départ : "+r.departure_observation,48,270,7);
+ if(r.departure_signature_data){try{const b64=String(r.departure_signature_data).split(",").pop();const sig=await pdf.embedPng(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)));page.drawImage(sig,{x:170,y:185,width:115,height:42});}catch(e){console.warn("signature départ non intégrée",e);}}
+ if(phase==="return"){
+  draw(frDate(r.returned_at),372,650,7);draw(frTime(r.returned_at),480,650,7);
+  draw(r.return_odometer,372,628,9,true);fuelMark(Number(r.return_fuel),483);
+  if(r.return_observation)draw("Retour : "+String(r.return_observation||"")+(Number(r.return_billable_liters)>0?" · "+String(r.return_billable_liters)+" L à facturer":""),48,255,7);
+  if(r.return_signature_data){try{const b64=String(r.return_signature_data).split(",").pop();const sig=await pdf.embedPng(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)));page.drawImage(sig,{x:430,y:185,width:115,height:42});}catch(e){console.warn("signature retour non intégrée",e);}}
+ }
+ return new Uint8Array(await pdf.save());
+}
+async function attachPdf(db:any,r:any,phase:string,token:string){
+ if(!r.discord_channel_id||!r.discord_message_id)throw new Error("Message Discord de la demande introuvable.");
+ const bytes=await buildPdf(db,r,phase),path="records/"+r.id+"/"+(phase==="departure"?"depart.pdf":"retour.pdf");
+ const {error}=await db.storage.from("vehicle-documents").upload(path,new Blob([bytes],{type:"application/pdf"}),{upsert:true,contentType:"application/pdf"});if(error)throw error;
+ const form=new FormData();form.append("payload_json",JSON.stringify({content:phase==="departure"?"📄 Fiche camion — partie départ complétée.":"📄 Fiche camion — départ et retour complétés.",attachments:[]}));
+ form.append("files[0]",new Blob([bytes],{type:"application/pdf"}),phase==="departure"?"fiche-camion-depart.pdf":"fiche-camion-complete.pdf");
+ const res=await fetch("https://discord.com/api/v10/channels/"+r.discord_channel_id+"/messages/"+r.discord_message_id,{method:"PATCH",headers:{Authorization:"Bot "+token},body:form});
+ if(!res.ok)throw new Error("Discord refuse la pièce jointe PDF ("+res.status+").");return path;
+}
+Deno.serve(async(req)=>{
+ if(req.method==="OPTIONS")return new Response("ok",{headers:cors});if(req.method!=="POST")return reply({error:"Méthode invalide."},405);
+ const url=Deno.env.get("SUPABASE_URL")!,anon=Deno.env.get("SUPABASE_ANON_KEY")!,service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,token=Deno.env.get("DISCORD_BOT_TOKEN")||"";
+ const jwt=(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");if(!jwt)return reply({error:"Connexion requise."},401);
+ const auth=createClient(url,anon,{auth:{persistSession:false}}),{data:{user},error:ae}=await auth.auth.getUser(jwt);if(ae||!user)return reply({error:"Session invalide."},401);
+ const db=createClient(url,service,{auth:{persistSession:false}}),{data:profile}=await db.from("profiles").select("user_id,role").eq("user_id",user.id).maybeSingle();if(!profile)return reply({error:"Profil opérateur introuvable."},403);
+ try{
+  const b=await req.json(),action=String(b.action||"");
+  if(action==="list"){
+   const [p,o]=await Promise.all([db.from("vehicle_departure_requests").select("*").eq("status","pending").order("created_at"),db.from("vehicle_records").select("*").eq("status","open").order("departure_at",{ascending:false})]);
+   if(p.error)throw p.error;if(o.error)throw o.error;return reply({success:true,pending:p.data||[],open:o.data||[]});
+  }
+  if(action==="start"){
+   const id=String(b.request_id||""),plate=String(b.registration||"").trim().toUpperCase(),odo=Number(b.departure_odometer),fuel=Number(b.departure_fuel);
+   if(!id||!Number.isSafeInteger(odo)||odo<0||!Number.isFinite(fuel)||fuel<0||fuel>1)return reply({error:"Kilométrage ou carburant invalide."},400);
+   const {data:q,error:qe}=await db.from("vehicle_departure_requests").select("*").eq("id",id).eq("status","pending").maybeSingle();if(qe)throw qe;if(!q)return reply({error:"Demande déjà prise ou annulée."},409);
+   let reg=plate;if(!reg){const {data:last,error}=await db.from("vehicle_records").select("registration").ilike("truck_number",q.truck_number).order("departure_at",{ascending:false}).limit(1).maybeSingle();if(error)throw error;reg=last?.registration||"";}if(!reg)return reply({error:"L'immatriculation est obligatoire pour la première utilisation."},400);
+   const {data:claimed,error:ce}=await db.from("vehicle_departure_requests").update({status:"started",started_at:new Date().toISOString(),started_by:user.id,updated_at:new Date().toISOString()}).eq("id",id).eq("status","pending").select("id").maybeSingle();if(ce)throw ce;if(!claimed)return reply({error:"Demande déjà prise par un autre technicien."},409);
+   const {data:r,error:ie}=await db.from("vehicle_records").insert({request_id:id,contract_number:q.contract_number,customer_name:q.customer_name,truck_number:q.truck_number,registration:reg,departure_odometer:odo,departure_fuel:fuel,departure_observation:String(b.observation||"").slice(0,2000),departure_signature_data:b.signature||null,departure_by:user.id,discord_channel_id:q.discord_channel_id,discord_message_id:q.discord_message_id}).select("*").single();
+   if(ie){await db.from("vehicle_departure_requests").update({status:"pending",started_at:null,started_by:null}).eq("id",id);if(ie.code==="23505")return reply({error:"Un départ est déjà ouvert pour ce camion."},409);throw ie;}
+   let pdfStatus="error",pdfMessage="Départ enregistré, mais la fiche PDF n'a pas pu être jointe.";try{const path=await attachPdf(db,r,"departure",token);await db.from("vehicle_records").update({departure_pdf_path:path}).eq("id",r.id);pdfStatus="sent";pdfMessage="";}catch(e){console.error("PDF départ camion",e);}
+   return reply({success:true,record:r,pdf_status:pdfStatus,pdf_message:pdfMessage});
+  }
+  if(action==="return"){
+   const id=String(b.record_id||""),odo=Number(b.return_odometer),fuel=Number(b.return_fuel),litres=Number(b.return_billable_liters||0),incident=!!b.incident,description=String(b.incident_description||"").trim().slice(0,3000),phone=String(b.incident_phone||"").trim(),zone=String(b.incident_zone||"").trim();
+   if(!id||!Number.isSafeInteger(odo)||odo<0||!Number.isFinite(fuel)||fuel<0||fuel>1||!Number.isFinite(litres)||litres<0)return reply({error:"Valeurs de retour invalides."},400);
+   if(incident&&(!description||!phone||!zone))return reply({error:"Pour l'incident, téléphone, zone et description sont obligatoires."},400);
+   const {data:r,error}=await db.from("vehicle_records").update({return_odometer:odo,return_fuel:fuel,return_billable_liters:litres,return_observation:String(b.observation||"").slice(0,2000),return_incident:incident,return_incident_description:description||null,return_signature_data:b.signature||null,returned_at:new Date().toISOString(),returned_by:user.id,status:"returned",updated_at:new Date().toISOString()}).eq("id",id).eq("status","open").select("*").maybeSingle();
+   if(error)throw error;if(!r)return reply({error:"Départ ouvert introuvable ou retour déjà enregistré."},409);
+   if(incident){const {error:incErr}=await db.from("incident_reports").insert({contact_phone:phone,machine:r.truck_number,zone,description,created_by:user.id});if(incErr){await db.from("vehicle_records").update({status:"open",returned_at:null,returned_by:null,return_odometer:null,return_fuel:null,return_billable_liters:null,return_incident:false,return_incident_description:null,return_signature_data:null}).eq("id",r.id);throw incErr;}}
+   let pdfStatus="error",pdfMessage="Retour enregistré, mais la fiche PDF finale n'a pas pu être jointe.";try{const path=await attachPdf(db,r,"return",token);await db.from("vehicle_records").update({final_pdf_path:path}).eq("id",r.id);pdfStatus="sent";pdfMessage="";}catch(e){console.error("PDF retour camion",e);}
+   return reply({success:true,record:r,pdf_status:pdfStatus,pdf_message:pdfMessage});
+  }
+  return reply({error:"Action inconnue."},400);
+ }catch(e){console.error("vehicle-workflow",e);return reply({error:e?.message||"Erreur serveur."},500);}
+});
