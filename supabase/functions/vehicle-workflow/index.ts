@@ -13,16 +13,17 @@ async function buildPdf(db:any,r:any,phase:string){
  // Superposition sur le scan original (page A4, points PDF).
  draw(r.contract_number,105,799,9,true);draw(r.customer_name,105,781,9);
  const {data:operator}=await db.from("profiles").select("display_name").eq("user_id",r.departure_by).maybeSingle();draw(operator?.display_name||"",365,705,8);draw(r.registration,48,642,9,true);
- draw(frDate(r.departure_at),180,642,8);draw(frTime(r.departure_at),257,642,8);
- draw(r.departure_odometer,55,624,9,true);draw(Math.round(Number(r.departure_fuel)*100)+" %",135,603,8,true);
- if(r.departure_observation)draw("Départ : "+r.departure_observation,48,555,7);
- if(r.departure_signature_data){try{const b64=String(r.departure_signature_data).split(",").pop();const sig=await pdf.embedPng(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)));page.drawImage(sig,{x:170,y:90,width:115,height:42});}catch(e){console.warn("signature départ non intégrée",e);}}
+ draw(frDate(r.departure_at),180,650,7);draw(frTime(r.departure_at),257,650,7);
+ draw(r.departure_odometer,55,628,9,true);
+ const fuelMark=(value:number,cx:number)=>{const angle=Math.PI*(1-Math.max(0,Math.min(1,value)));page.drawCircle({x:cx+25*Math.cos(angle),y:614+25*Math.sin(angle),size:3,color:rgb(.9,.08,.1)});};fuelMark(Number(r.departure_fuel),261);
+ if(r.departure_observation)draw("Départ : "+r.departure_observation,48,285,7);
+ if(r.departure_signature_data){try{const b64=String(r.departure_signature_data).split(",").pop();const sig=await pdf.embedPng(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)));page.drawImage(sig,{x:170,y:185,width:115,height:42});}catch(e){console.warn("signature départ non intégrée",e);}}
  if(phase==="return"){
-  draw(frDate(r.returned_at),372,642,8);draw(frTime(r.returned_at),480,642,8);
-  draw(r.return_odometer,372,624,9,true);draw(Math.round(Number(r.return_fuel)*100)+" %",445,603,8,true);
-  draw(String(r.return_billable_liters??0)+" L à facturer",370,585,7);
-  if(r.return_observation)draw("Retour : "+r.return_observation,48,540,7);
-  if(r.return_signature_data){try{const b64=String(r.return_signature_data).split(",").pop();const sig=await pdf.embedPng(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)));page.drawImage(sig,{x:430,y:90,width:115,height:42});}catch(e){console.warn("signature retour non intégrée",e);}}
+  draw(frDate(r.returned_at),372,650,7);draw(frTime(r.returned_at),480,650,7);
+  draw(r.return_odometer,372,628,9,true);fuelMark(Number(r.return_fuel),483);
+  if(r.return_observation)draw("Retour : "+r.return_observation,48,270,7);
+  if(Number(r.return_billable_liters)>0)draw("Litres à facturer : "+String(r.return_billable_liters)+" L",48,255,7);
+  if(r.return_signature_data){try{const b64=String(r.return_signature_data).split(",").pop();const sig=await pdf.embedPng(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)));page.drawImage(sig,{x:430,y:185,width:115,height:42});}catch(e){console.warn("signature retour non intégrée",e);}}
  }
  return new Uint8Array(await pdf.save());
 }
