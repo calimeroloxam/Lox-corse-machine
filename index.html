@@ -46,6 +46,10 @@
           <button type="button" class="movement-option" data-category="transport" aria-pressed="false"><span class="movement-icon">⇢</span><b>Transport</b></button>
         </div>
       </section>
+      <div class="vehicle-shortcuts">
+        <button id="vehicleDepartBtn" class="history-toggle" type="button">🚚 Départ camion <span id="vehiclePendingBadge" class="incident-badge hidden">0</span></button>
+        <button id="vehicleReturnBtn" class="history-toggle" type="button">🚚 Retour camion</button>
+      </div>
       <button id="historyToggle" class="history-toggle" type="button" aria-expanded="false"><span>⌕</span> Consulter l'historique <span class="history-chevron">›</span></button>
       <section id="historyPanel" class="panel history-panel hidden"><div class="section-head"><h2>Historique</h2><button id="refresh" class="link">Actualiser</button></div><div id="history" class="history"><p class="muted">Ouvre l'historique pour consulter les mouvements.</p></div></section>
 
@@ -55,6 +59,37 @@
       <button id="logout" class="link logout">Déconnexion</button>
     </section>
 
+    <section id="vehicleDeparture" class="hidden">
+      <button class="link vehicleHomeBack" type="button">← Accueil</button>
+      <div class="welcome"><span class="eyebrow">VÉHICULE UTILITAIRE</span><h1>Départs en attente</h1></div>
+      <section class="panel"><div id="vehiclePendingList" class="history">Chargement…</div></section>
+      <section id="vehicleStartForm" class="panel hidden">
+        <h2 id="vehicleStartTitle">Départ camion</h2>
+        <p id="vehicleStartInfo" class="muted"></p>
+        <label>Immatriculation<input id="vehicleRegistration" maxlength="20" placeholder="AB-123-CD"></label>
+        <label>Kilométrage au départ<input id="vehicleDepartureOdo" type="number" min="0" step="1"></label>
+        <label>Carburant au départ <output id="vehicleDepartureFuelLabel">Plein</output><input id="vehicleDepartureFuel" type="range" min="0" max="1" step="0.05" value="1"></label>
+        <label>Observation facultative<textarea id="vehicleDepartureObservation" maxlength="2000"></textarea></label>
+        <p id="vehicleStartMessage" class="error"></p>
+        <button id="vehicleStartSubmit" class="validate">Valider le départ</button>
+      </section>
+    </section>
+    <section id="vehicleReturn" class="hidden">
+      <button class="link vehicleHomeBack" type="button">← Accueil</button>
+      <div class="welcome"><span class="eyebrow">VÉHICULE UTILITAIRE</span><h1>Retours camion</h1></div>
+      <section class="panel"><div id="vehicleOpenList" class="history">Chargement…</div></section>
+      <section id="vehicleReturnForm" class="panel hidden">
+        <h2>Retour camion</h2><p id="vehicleReturnInfo" class="muted"></p>
+        <label>Kilométrage au retour<input id="vehicleReturnOdo" type="number" min="0" step="1"></label>
+        <label>Carburant au retour <output id="vehicleReturnFuelLabel">Plein</output><input id="vehicleReturnFuel" type="range" min="0" max="1" step="0.05" value="1"></label>
+        <label>Litres à facturer<input id="vehicleBillableLiters" type="number" min="0" step="0.1" value="0"></label>
+        <label>Observation facultative<textarea id="vehicleReturnObservation" maxlength="2000"></textarea></label>
+        <label class="inline-check"><input id="vehicleReturnIncident" type="checkbox"> Incident constaté</label>
+        <label id="vehicleReturnIncidentWrap" class="hidden">Description de l'incident<textarea id="vehicleReturnIncidentDescription" maxlength="3000"></textarea></label>
+        <p id="vehicleReturnMessage" class="error"></p>
+        <button id="vehicleReturnSubmit" class="validate">Valider le retour</button>
+      </section>
+    </section>
     <section id="incidentAdd" class="hidden">
       <button id="incidentAddBack" class="link" type="button">← Accueil</button>
       <div class="welcome"><span class="eyebrow">REGISTRE INCIDENTS</span><h1>Ajouter un incident</h1></div>
@@ -112,6 +147,6 @@
   </main>
   <div id="toast" class="toast hidden" role="status"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
- <script src="./app.js?v=20261208discordincidents2"></script>
+ <script src="./app.js?v=20261210vehicles1"></script>
 </body>
 </html>
