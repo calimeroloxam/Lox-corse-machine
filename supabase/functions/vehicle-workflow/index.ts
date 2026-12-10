@@ -52,8 +52,8 @@ Deno.serve(async(req)=>{
   }
   if(action==="find_open"){
    const truck=String(b.truck_number||"").trim();if(!truck)return reply({error:"Saisis le numéro du camion."},400);
-   const {data:r,error}=await db.from("vehicle_records").select("*").eq("status","open").ilike("truck_number",truck).maybeSingle();if(error)throw error;
-   if(!r)return reply({error:"Aucun départ ouvert trouvé pour le camion "+truck+". Vérifie le numéro ou consulte le comptoir."},404);
+   const {data:r,error}=await db.from("vehicle_records").select("*").eq("status","open").eq("truck_number",truck).maybeSingle();if(error)throw error;
+   if(!r)return reply({success:false,error:"Aucun départ ouvert trouvé pour le camion "+truck+". Vérifie le numéro ou consulte le comptoir."});
    return reply({success:true,record:r});
   }
   if(action==="start"){
