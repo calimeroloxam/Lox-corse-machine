@@ -162,7 +162,7 @@ Deno.serve(async (req: Request) => {
     if (updateError) return ephemeral("Modification impossible.");
     if (request.discord_channel_id && request.discord_message_id) await fetch("https://discord.com/api/v10/channels/" + request.discord_channel_id + "/messages/" + request.discord_message_id, {
       method: "PATCH", headers: { Authorization: "Bot " + token, "Content-Type": "application/json" },
-      body: JSON.stringify({ content: "🚚 **Demande de départ camion**\n**Camion :** " + truck + "\\nNuméro modifié par le comptoir. La demande reste en attente.", allowed_mentions: { parse: [] } })
+      body: JSON.stringify({ content: "🚚 **Demande de départ camion**\n**Camion :** " + truck + "\nNuméro modifié par le comptoir. La demande reste en attente.", allowed_mentions: { parse: [] } })
     });
     return ephemeral("Numéro de camion modifié.");
   }
