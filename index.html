@@ -69,7 +69,7 @@
         <label>Immatriculation<input id="vehicleRegistration" maxlength="20" placeholder="AB-123-CD"></label>
         <label>Kilométrage au départ<input id="vehicleDepartureOdo" type="number" min="0" step="1"></label>
         <label>Carburant au départ <output id="vehicleDepartureFuelLabel">Plein</output><input id="vehicleDepartureFuel" type="range" min="0" max="1" step="0.05" value="1"></label>
-        <label>Observation facultative<textarea id="vehicleDepartureObservation" maxlength="2000"></textarea></label>
+        <label>Observation facultative<textarea id="vehicleDepartureObservation" maxlength="2000"></textarea></label><label>Signature client au départ <canvas id="vehicleDepartureSignature" class="signature-pad" width="600" height="180"></canvas><button type="button" class="secondary signature-clear" data-clear-signature="vehicleDepartureSignature">Effacer la signature</button></label>
         <p id="vehicleStartMessage" class="error"></p>
         <button id="vehicleStartSubmit" class="validate">Valider le départ</button>
       </section>
@@ -83,7 +83,7 @@
         <label>Kilométrage au retour<input id="vehicleReturnOdo" type="number" min="0" step="1"></label>
         <label>Carburant au retour <output id="vehicleReturnFuelLabel">Plein</output><input id="vehicleReturnFuel" type="range" min="0" max="1" step="0.05" value="1"></label>
         <label>Litres à facturer<input id="vehicleBillableLiters" type="number" min="0" step="0.1" value="0"></label>
-        <label>Observation facultative<textarea id="vehicleReturnObservation" maxlength="2000"></textarea></label>
+        <label>Observation facultative<textarea id="vehicleReturnObservation" maxlength="2000"></textarea></label><label>Signature client au retour <canvas id="vehicleReturnSignature" class="signature-pad" width="600" height="180"></canvas><button type="button" class="secondary signature-clear" data-clear-signature="vehicleReturnSignature">Effacer la signature</button></label>
         <label class="inline-check"><input id="vehicleReturnIncident" type="checkbox"> Incident constaté</label>
         <div id="vehicleReturnIncidentWrap" class="hidden">
           <label>Téléphone du contact client<input id="vehicleReturnIncidentPhone" type="tel" maxlength="40"></label>
