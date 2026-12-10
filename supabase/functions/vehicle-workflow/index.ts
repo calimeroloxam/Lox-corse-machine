@@ -46,7 +46,10 @@ Deno.serve(async(req)=>{
    const {data:record,error}=await db.from("vehicle_records").update(patch).eq("id",id).eq("status","open").select("*").maybeSingle();
    if(error)throw error;if(!record)return reply({error:"Aucun départ ouvert trouvé pour ce camion, ou retour déjà enregistré."},409);
    if(record.return_incident&&record.return_incident_description){
-    await db.from("incident_reports").insert({contact_phone:"À compléter",machine:record.truck_number,zone:"Camion / retour",description:record.return_incident_description,created_by:user.id});
+    const phone=String(body.incident_phone||"").trim(),zone=String(body.incident_zone||"").trim();
+    if(!phone||!zone)return reply({error:"Pour enregistrer l'incident, le téléphone du contact et la zone sont obligatoires."},400);
+    const {error:incidentError}=await db.from("incident_reports").insert({contact_phone:phone,machine:record.truck_number,zone,description:record.return_incident_description,created_by:user.id});
+    if(incidentError)throw incidentError;
    }
    return reply({success:true,record});
   }
