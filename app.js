@@ -104,7 +104,7 @@ function selectVehicleRequest(id){
 function selectVehicleRecord(id){
  vehicleRecordSelected=vehicleOpen.find(r=>r.id===id);if(!vehicleRecordSelected)return;
  $("vehicleReturnInfo").textContent="Camion "+vehicleRecordSelected.truck_number+" · "+vehicleRecordSelected.registration+" · Départ "+new Date(vehicleRecordSelected.departure_at).toLocaleString("fr-FR");
- $("vehicleReturnOdo").value="";$("vehicleReturnFuel").value="1";$("vehicleReturnFuelLabel").textContent="Plein";$("vehicleBillableLiters").value="0";$("vehicleReturnObservation").value="";$("vehicleReturnIncident").checked=false;$("vehicleReturnIncidentDescription").value="";$("vehicleReturnIncidentWrap").classList.add("hidden");$("vehicleReturnMessage").textContent="";
+ $("vehicleReturnOdo").value="";$("vehicleReturnFuel").value="1";$("vehicleReturnFuelLabel").textContent="Plein";$("vehicleBillableLiters").value="0";$("vehicleReturnObservation").value="";$("vehicleReturnIncident").checked=false;$("vehicleReturnIncidentDescription").value="";$("vehicleReturnIncidentPhone").value="";$("vehicleReturnIncidentZone").value="";$("vehicleReturnIncidentWrap").classList.add("hidden");$("vehicleReturnMessage").textContent="";
  $("vehicleReturnForm").classList.remove("hidden");
 }
 $("vehicleDepartBtn").addEventListener("click",async()=>{show("vehicleDeparture");$("vehicleStartForm").classList.add("hidden");await loadVehicleData();});
@@ -123,7 +123,7 @@ $("vehicleStartSubmit").addEventListener("click",async()=>{
 $("vehicleReturnSubmit").addEventListener("click",async()=>{
  const b=$("vehicleReturnSubmit"),message=$("vehicleReturnMessage");message.textContent="";
  try{if(!vehicleRecordSelected)throw new Error("Choisis un camion.");b.disabled=true;b.textContent="Enregistrement…";
- await vehicleCall("return",{record_id:vehicleRecordSelected.id,return_odometer:$("vehicleReturnOdo").value,return_fuel:$("vehicleReturnFuel").value,return_billable_liters:$("vehicleBillableLiters").value,observation:$("vehicleReturnObservation").value,incident:$("vehicleReturnIncident").checked,incident_description:$("vehicleReturnIncidentDescription").value});
+ await vehicleCall("return",{record_id:vehicleRecordSelected.id,return_odometer:$("vehicleReturnOdo").value,return_fuel:$("vehicleReturnFuel").value,return_billable_liters:$("vehicleBillableLiters").value,observation:$("vehicleReturnObservation").value,incident:$("vehicleReturnIncident").checked,incident_description:$("vehicleReturnIncidentDescription").value,incident_phone:$("vehicleReturnIncidentPhone").value,incident_zone:$("vehicleReturnIncidentZone").value});
  notify("Retour camion enregistré.");$("vehicleReturnForm").classList.add("hidden");await loadVehicleData();
  }catch(e){message.textContent=e.message||"Erreur.";}finally{b.disabled=false;b.textContent="Valider le retour";}
 });
