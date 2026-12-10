@@ -78,6 +78,9 @@ async function enterHome(){
 }
 
 let vehiclePending=[],vehicleOpen=[],vehicleRequestSelected=null,vehicleRecordSelected=null;
+function initSignaturePad(id){const canvas=$(id),ctx=canvas.getContext("2d");ctx.strokeStyle="#172d43";ctx.lineWidth=4;ctx.lineCap="round";ctx.lineJoin="round";let drawing=false;const point=e=>{const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height}};canvas.addEventListener("pointerdown",e=>{drawing=true;canvas.setPointerCapture(e.pointerId);const p=point(e);ctx.beginPath();ctx.moveTo(p.x,p.y)});canvas.addEventListener("pointermove",e=>{if(!drawing)return;const p=point(e);ctx.lineTo(p.x,p.y);ctx.stroke()});const stop=()=>drawing=false;canvas.addEventListener("pointerup",stop);canvas.addEventListener("pointercancel",stop);return {clear(){ctx.clearRect(0,0,canvas.width,canvas.height)},value(){return canvas.toDataURL("image/png")}};}
+const vehicleDeparturePad=initSignaturePad("vehicleDepartureSignature"),vehicleReturnPad=initSignaturePad("vehicleReturnSignature");
+document.querySelectorAll("[data-clear-signature]").forEach(b=>b.addEventListener("click",()=>({vehicleDepartureSignature:vehicleDeparturePad,vehicleReturnSignature:vehicleReturnPad}[b.dataset.clearSignature]).clear()));
 async function vehicleCall(action,payload={}){const {data,error}=await db.functions.invoke("vehicle-workflow",{body:{action,...payload}});if(error)throw error;if(!data?.success)throw new Error(data?.error||"Action véhicule impossible.");return data;}
 async function loadVehicleData(){
  if(!db||!user)return;
@@ -116,14 +119,14 @@ $("vehicleReturnIncident").addEventListener("change",e=>$("vehicleReturnIncident
 $("vehicleStartSubmit").addEventListener("click",async()=>{
  const b=$("vehicleStartSubmit"),message=$("vehicleStartMessage");message.textContent="";
  try{if(!vehicleRequestSelected)throw new Error("Choisis une demande.");b.disabled=true;b.textContent="Enregistrement…";
- await vehicleCall("start",{request_id:vehicleRequestSelected.id,registration:$("vehicleRegistration").value,departure_odometer:$("vehicleDepartureOdo").value,departure_fuel:$("vehicleDepartureFuel").value,observation:$("vehicleDepartureObservation").value});
+ await vehicleCall("start",{request_id:vehicleRequestSelected.id,registration:$("vehicleRegistration").value,departure_odometer:$("vehicleDepartureOdo").value,departure_fuel:$("vehicleDepartureFuel").value,observation:$("vehicleDepartureObservation").value,signature:vehicleDeparturePad.value()});
  notify("Départ camion enregistré.");$("vehicleStartForm").classList.add("hidden");await loadVehicleData();
  }catch(e){message.textContent=e.message||"Erreur.";}finally{b.disabled=false;b.textContent="Valider le départ";}
 });
 $("vehicleReturnSubmit").addEventListener("click",async()=>{
  const b=$("vehicleReturnSubmit"),message=$("vehicleReturnMessage");message.textContent="";
  try{if(!vehicleRecordSelected)throw new Error("Choisis un camion.");b.disabled=true;b.textContent="Enregistrement…";
- await vehicleCall("return",{record_id:vehicleRecordSelected.id,return_odometer:$("vehicleReturnOdo").value,return_fuel:$("vehicleReturnFuel").value,return_billable_liters:$("vehicleBillableLiters").value,observation:$("vehicleReturnObservation").value,incident:$("vehicleReturnIncident").checked,incident_description:$("vehicleReturnIncidentDescription").value,incident_phone:$("vehicleReturnIncidentPhone").value,incident_zone:$("vehicleReturnIncidentZone").value});
+ await vehicleCall("return",{record_id:vehicleRecordSelected.id,return_odometer:$("vehicleReturnOdo").value,return_fuel:$("vehicleReturnFuel").value,return_billable_liters:$("vehicleBillableLiters").value,observation:$("vehicleReturnObservation").value,incident:$("vehicleReturnIncident").checked,incident_description:$("vehicleReturnIncidentDescription").value,incident_phone:$("vehicleReturnIncidentPhone").value,incident_zone:$("vehicleReturnIncidentZone").value,signature:vehicleReturnPad.value()});
  notify("Retour camion enregistré.");$("vehicleReturnForm").classList.add("hidden");await loadVehicleData();
  }catch(e){message.textContent=e.message||"Erreur.";}finally{b.disabled=false;b.textContent="Valider le retour";}
 });
