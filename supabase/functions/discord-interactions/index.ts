@@ -83,6 +83,24 @@ Deno.serve(async (req: Request) => {
     }
     return ephemeral("Demande de départ créée. Elle est visible dans l'application des techniciens.");
   }
+  if ((interaction.type === 3 && action === "vehicle_request_edit" && isUuid(id)) ||
+      (interaction.type === 5 && action === "vehicle_request_edit_submit" && isUuid(id))) {
+    const { data: request, error } = await admin.from("vehicle_departure_requests").select("id,status,truck_number,discord_channel_id,discord_message_id").eq("id", id).maybeSingle();
+    if (error || !request || request.status !== "pending") return ephemeral("Cette demande n'est plus modifiable.");
+    if (interaction.type === 3) return json({ type: 9, data: { custom_id: "vehicle_request_edit_submit:" + id, title: "Modifier le numéro camion", components: [
+      { type: 1, components: [{ type: 4, custom_id: "truck_number", label: "Nouveau numéro de camion", style: 1, min_length: 1, max_length: 80, required: true, value: request.truck_number }] }
+    ] } });
+    const fields = readFields(interaction.data?.components);
+    const truck = String(fields.truck_number || "").trim();
+    if (!truck) return ephemeral("Saisis le numéro de camion.");
+    const { error: updateError } = await admin.from("vehicle_departure_requests").update({ truck_number: truck, updated_at: new Date().toISOString() }).eq("id", id).eq("status", "pending");
+    if (updateError) return ephemeral("Modification impossible.");
+    if (request.discord_channel_id && request.discord_message_id) await fetch("https://discord.com/api/v10/channels/" + request.discord_channel_id + "/messages/" + request.discord_message_id, {
+      method: "PATCH", headers: { Authorization: "Bot " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ content: "🚚 **Demande de départ camion**\\n**Camion :** " + truck + "\\nNuméro modifié par le comptoir. La demande reste en attente.", allowed_mentions: { parse: [] } })
+    });
+    return ephemeral("Numéro de camion modifié.");
+  }
   if (interaction.type === 3 && action === "vehicle_request_cancel" && isUuid(id)) {
     const { data: cancelled, error } = await admin.from("vehicle_departure_requests").update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("id", id).eq("status", "pending").select("id").maybeSingle();
     if (error) return ephemeral("Annulation impossible.");
