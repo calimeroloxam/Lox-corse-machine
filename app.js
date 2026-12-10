@@ -101,17 +101,18 @@ function selectVehicleRequest(id){
  vehicleRequestSelected=vehiclePending.find(r=>r.id===id);if(!vehicleRequestSelected)return;
  $("vehicleStartTitle").textContent="Départ camion "+vehicleRequestSelected.truck_number;
  $("vehicleStartInfo").textContent="Contrat "+vehicleRequestSelected.contract_number+" · "+vehicleRequestSelected.customer_name;
- $("vehicleRegistration").value="";$("vehicleDepartureOdo").value="";$("vehicleDepartureFuel").value="1";$("vehicleDepartureFuelLabel").textContent="Plein";$("vehicleDepartureObservation").value="";$("vehicleStartMessage").textContent="";
+ $("vehicleRegistration").value=vehicleRequestSelected.known_registration||"";$("vehicleDepartureOdo").value="";$("vehicleDepartureFuel").value="1";$("vehicleDepartureFuelLabel").textContent="Plein";$("vehicleDepartureObservation").value="";$("vehicleStartMessage").textContent="";
  $("vehicleStartForm").classList.remove("hidden");
 }
-function selectVehicleRecord(id){
- vehicleRecordSelected=vehicleOpen.find(r=>r.id===id);if(!vehicleRecordSelected)return;
+function selectVehicleRecord(record){
+ vehicleRecordSelected=record;if(!vehicleRecordSelected)return;
  $("vehicleReturnInfo").textContent="Camion "+vehicleRecordSelected.truck_number+" · "+vehicleRecordSelected.registration+" · Départ "+new Date(vehicleRecordSelected.departure_at).toLocaleString("fr-FR");
  $("vehicleReturnOdo").value="";$("vehicleReturnFuel").value="1";$("vehicleReturnFuelLabel").textContent="Plein";$("vehicleBillableLiters").value="0";$("vehicleReturnObservation").value="";$("vehicleReturnIncident").checked=false;$("vehicleReturnIncidentDescription").value="";$("vehicleReturnIncidentPhone").value="";$("vehicleReturnIncidentZone").value="";$("vehicleReturnIncidentWrap").classList.add("hidden");$("vehicleReturnMessage").textContent="";
  $("vehicleReturnForm").classList.remove("hidden");
 }
 $("vehicleDepartBtn").addEventListener("click",async()=>{show("vehicleDeparture");$("vehicleStartForm").classList.add("hidden");await loadVehicleData();});
-$("vehicleReturnBtn").addEventListener("click",async()=>{show("vehicleReturn");$("vehicleReturnForm").classList.add("hidden");await loadVehicleData();});
+$("vehicleReturnBtn").addEventListener("click",async()=>{show("vehicleReturn");$("vehicleReturnForm").classList.add("hidden");$("vehicleReturnTruckNumber").value="";$("vehicleFindReturnMessage").textContent="";vehicleRecordSelected=null;await loadVehicleData();});
+$("vehicleFindReturn").addEventListener("click",async()=>{const number=$("vehicleReturnTruckNumber").value.trim(),button=$("vehicleFindReturn"),message=$("vehicleFindReturnMessage");message.textContent="";$("vehicleReturnForm").classList.add("hidden");vehicleRecordSelected=null;if(!number){message.textContent="Saisis le numéro du camion.";return;}button.disabled=true;button.textContent="Recherche…";try{const result=await vehicleCall("find_open",{truck_number:number});selectVehicleRecord(result.record);}catch(e){message.textContent=e.message||"Aucun départ ouvert trouvé pour ce camion.";}finally{button.disabled=false;button.textContent="Rechercher le départ";}});
 document.querySelectorAll(".vehicleHomeBack").forEach(b=>b.addEventListener("click",()=>show("home")));
 $("vehicleDepartureFuel").addEventListener("input",e=>{$("vehicleDepartureFuelLabel").textContent=Math.round(Number(e.target.value)*100)+" %";});
 $("vehicleReturnFuel").addEventListener("input",e=>{$("vehicleReturnFuelLabel").textContent=Math.round(Number(e.target.value)*100)+" %";});
@@ -119,15 +120,15 @@ $("vehicleReturnIncident").addEventListener("change",e=>$("vehicleReturnIncident
 $("vehicleStartSubmit").addEventListener("click",async()=>{
  const b=$("vehicleStartSubmit"),message=$("vehicleStartMessage");message.textContent="";
  try{if(!vehicleRequestSelected)throw new Error("Choisis une demande.");b.disabled=true;b.textContent="Enregistrement…";
- await vehicleCall("start",{request_id:vehicleRequestSelected.id,registration:$("vehicleRegistration").value,departure_odometer:$("vehicleDepartureOdo").value,departure_fuel:$("vehicleDepartureFuel").value,observation:$("vehicleDepartureObservation").value,signature:vehicleDeparturePad.value()});
- notify("Départ camion enregistré.");$("vehicleStartForm").classList.add("hidden");await loadVehicleData();
+ const result=await vehicleCall("start",{request_id:vehicleRequestSelected.id,registration:$("vehicleRegistration").value,departure_odometer:$("vehicleDepartureOdo").value,departure_fuel:$("vehicleDepartureFuel").value,observation:$("vehicleDepartureObservation").value,signature:vehicleDeparturePad.value()});
+ notify(result.pdf_status==="sent"?"Départ camion enregistré. PDF envoyé dans Discord.":(result.pdf_message||"Départ enregistré, mais PDF non envoyé."));$("vehicleStartForm").classList.add("hidden");await loadVehicleData();
  }catch(e){message.textContent=e.message||"Erreur.";}finally{b.disabled=false;b.textContent="Valider le départ";}
 });
 $("vehicleReturnSubmit").addEventListener("click",async()=>{
  const b=$("vehicleReturnSubmit"),message=$("vehicleReturnMessage");message.textContent="";
  try{if(!vehicleRecordSelected)throw new Error("Choisis un camion.");b.disabled=true;b.textContent="Enregistrement…";
- await vehicleCall("return",{record_id:vehicleRecordSelected.id,return_odometer:$("vehicleReturnOdo").value,return_fuel:$("vehicleReturnFuel").value,return_billable_liters:$("vehicleBillableLiters").value,observation:$("vehicleReturnObservation").value,incident:$("vehicleReturnIncident").checked,incident_description:$("vehicleReturnIncidentDescription").value,incident_phone:$("vehicleReturnIncidentPhone").value,incident_zone:$("vehicleReturnIncidentZone").value,signature:vehicleReturnPad.value()});
- notify("Retour camion enregistré.");$("vehicleReturnForm").classList.add("hidden");await loadVehicleData();
+ const result=await vehicleCall("return",{record_id:vehicleRecordSelected.id,return_odometer:$("vehicleReturnOdo").value,return_fuel:$("vehicleReturnFuel").value,return_billable_liters:$("vehicleBillableLiters").value,observation:$("vehicleReturnObservation").value,incident:$("vehicleReturnIncident").checked,incident_description:$("vehicleReturnIncidentDescription").value,incident_phone:$("vehicleReturnIncidentPhone").value,incident_zone:$("vehicleReturnIncidentZone").value,signature:vehicleReturnPad.value()});
+ notify(result.pdf_status==="sent"?"Retour camion enregistré. PDF complet envoyé dans Discord.":(result.pdf_message||"Retour enregistré, mais PDF final non envoyé."));$("vehicleReturnForm").classList.add("hidden");await loadVehicleData();
  }catch(e){message.textContent=e.message||"Erreur.";}finally{b.disabled=false;b.textContent="Valider le retour";}
 });
 
