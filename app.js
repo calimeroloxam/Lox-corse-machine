@@ -58,7 +58,7 @@ $("loginBtn").addEventListener("click",async()=>{
 });
 $("logout").addEventListener("click",async()=>{stopCamera();await db.auth.signOut();user=null;show("login")});
 async function enterHome(){
- const {data:p,error:pe}=await db.from("profiles").select("user_id,display_name,role").eq("user_id",user.id).maybeSingle();
+ const {data:p,error:pe}=await db.from("profiles").select("user_id,display_name,role,email").eq("user_id",user.id).maybeSingle();
  if(pe)throw new Error("Lecture du profil impossible : "+pe.message);
  if(!p){show("home");$("operatorName").textContent="Profil V2 non configuré. Le responsable doit créer votre profil avant utilisation.";return}
  profile=p;
@@ -349,17 +349,18 @@ $("createOperator").addEventListener("click",async()=>{
  const username=$("operatorUsername").value.trim().toLowerCase();
  const display_name=$("operatorDisplayName").value.trim();
  const password=$("operatorPassword").value;
+ const email=$("operatorEmail").value.trim();
  const message=$("operatorMessage");message.textContent="";
  if(!/^[a-z0-9._-]{3,30}$/.test(username)){message.textContent="Identifiant invalide : 3 à 30 caractères (lettres, chiffres, point, tiret).";return;}
  if(!display_name){message.textContent="Saisis le nom de l’opérateur.";return;}
  if(password.length<10){message.textContent="Choisis un mot de passe d’au moins 10 caractères.";return;}
  const button=$("createOperator");button.disabled=true;button.textContent="Création…";
  try{
-  const {data,error}=await db.functions.invoke("manage-operators",{body:{action:"create_user",username,display_name,password}});
+  const {data,error}=await db.functions.invoke("manage-operators",{body:{action:"create_user",username,display_name,password,email}});
   if(error)throw error;
   if(!data||!data.success)throw new Error(data?.error||"Création impossible.");
   message.textContent="Utilisateur créé : "+username+". Il pourra se connecter avec cet identifiant et ce mot de passe.";
-  $("operatorUsername").value="";$("operatorDisplayName").value="";$("operatorPassword").value="";
+  $("operatorUsername").value="";$("operatorDisplayName").value="";$("operatorPassword").value="";$("operatorEmail").value="";
   await refreshOperators();
  }catch(error){message.textContent="Erreur : "+(error.message||"création impossible");}
  finally{button.disabled=false;button.textContent="Créer utilisateur";}
