@@ -536,7 +536,7 @@ async function sendContinentEmail(admin: any, discordToken: string, operation: a
     const { data: operatorProfile, error: operatorProfileError } = await admin.from("profiles")
       .select("email").eq("user_id", operation.created_by).maybeSingle();
     const operatorEmail = String(operatorProfile?.email || "").trim();
-    if (operatorProfileError || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(operatorEmail)) {
+    if (operatorProfileError || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(operatorEmail)) {
       throw new Error("L’adresse e-mail de l’opérateur n’est pas renseignée. Demande au responsable de compléter le profil.");
     }
     const machine = String(operation.machines?.name || "Machine");
