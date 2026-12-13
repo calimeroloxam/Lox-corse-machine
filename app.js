@@ -287,6 +287,7 @@ function validateGroup(){
  for(let i=0;i<forms.length;i++){
   const f=forms[i],name=f.machine.trim();
   if(!name)return "Renseigne le numéro de la machine "+(i+1)+".";
+  if(movementCategory==="transport"&&name.length>70)return "Le numéro de machine Transport doit contenir 70 caractères maximum pour rester lisible dans Discord.";
   const key=name.toLocaleLowerCase("fr");
   if(names.has(key))return "La machine "+name+" est présente deux fois dans le groupe.";
   names.add(key);
