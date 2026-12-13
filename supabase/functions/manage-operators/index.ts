@@ -46,7 +46,7 @@ Deno.serve(async (req: Request) => {
     const password = String(body.password || "");
     if (!/^[a-z0-9._-]{3,30}$/.test(username)) return json({ success: false, error: "Identifiant invalide." }, 400);
     if (!displayName || displayName.length > 80) return json({ success: false, error: "Nom affiché invalide." }, 400);
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(operatorEmail) || operatorEmail.length > 254) return json({ success: false, error: "Adresse e-mail professionnelle invalide." }, 400);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(operatorEmail) || operatorEmail.length > 254) return json({ success: false, error: "Adresse e-mail professionnelle invalide." }, 400);
     if (password.length < 10 || password.length > 128) return json({ success: false, error: "Le mot de passe doit contenir entre 10 et 128 caractères." }, 400);
 
     const email = username + "@operateurs.loxcorse.invalid";
@@ -80,7 +80,7 @@ Deno.serve(async (req: Request) => {
     const targetId = String(body.user_id || "");
     const email = String(body.email || "").trim().toLowerCase();
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(targetId)) return json({ success: false, error: "Profil opérateur invalide." }, 400);
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) return json({ success: false, error: "Adresse e-mail professionnelle invalide." }, 400);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return json({ success: false, error: "Adresse e-mail professionnelle invalide." }, 400);
     const { data: updated, error: updateError } = await admin.from("profiles").update({ email }).eq("user_id", targetId).select("user_id").maybeSingle();
     if (updateError || !updated) return json({ success: false, error: "Enregistrement de l’adresse e-mail impossible." }, 500);
     return json({ success: true });
