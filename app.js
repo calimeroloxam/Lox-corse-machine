@@ -276,6 +276,7 @@ $("capture").addEventListener("click",()=>{
 function validateGroup(){
  if(!forms.length)return "Ajoute au moins une machine.";
  if(movementCategory==="continent"&&$("sendEmail").checked&&!$("emailRecipient").value.trim())return "Renseigne l'adresse e-mail du destinataire.";
+ if(movementCategory==="continent"&&$("sendEmail").checked&&!profile?.email)return "Adresse e-mail opérateur manquante : contacte le responsable.";
  if(movementCategory==="transport"){
   const site=$("transportSite").value.trim(),contract=$("transportContract").value.trim();
   if(!site)return "Renseigne le site / chantier.";
@@ -371,6 +372,7 @@ $("createOperator").addEventListener("click",async()=>{
  const message=$("operatorMessage");message.textContent="";
  if(!/^[a-z0-9._-]{3,30}$/.test(username)){message.textContent="Identifiant invalide : 3 à 30 caractères (lettres, chiffres, point, tiret).";return;}
  if(!display_name){message.textContent="Saisis le nom de l’opérateur.";return;}
+ if(!email||email.length>254||!email.includes("@")){message.textContent="Renseigne une adresse e-mail professionnelle valide.";return;}
  if(password.length<10){message.textContent="Choisis un mot de passe d’au moins 10 caractères.";return;}
  const button=$("createOperator");button.disabled=true;button.textContent="Création…";
  try{
