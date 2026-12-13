@@ -240,9 +240,9 @@ function updatePhotoCount(){
  const count=forms[activeIndex]?.photos?.length||0;
  $("photoCount").textContent=count+" photo(s) prise(s) pour cette machine.";
 }
-function openGroup(type){if(!device){notify("Ce téléphone doit être attribué par le responsable avant utilisation.");return}pendingRequestId=null;kind=type;forms=[newForm()];activeIndex=0;const isArrival=type==="retour"&&movementCategory!=="location";$("opTitle").textContent=movementCategory==="transport"?(type==="depart"?"Départ transport":"Retour transport"):isArrival?"Arrivée":type==="depart"?"Départ":"Retour";$("continentEmailFields").classList.toggle("hidden",movementCategory!=="continent");$("emailRecipient").value="";$("sendEmail").checked=false;$("opMessage").textContent="";renderForms();show("operation");showOperationStage("photos")}
+function openGroup(type){if(!device){notify("Ce téléphone doit être attribué par le responsable avant utilisation.");return}pendingRequestId=null;kind=type;forms=[newForm()];activeIndex=0;const isArrival=type==="retour"&&movementCategory!=="location";$("opTitle").textContent=movementCategory==="transport"?(type==="depart"?"Départ transport":"Retour transport"):isArrival?"Arrivée":type==="depart"?"Départ":"Retour";$("continentEmailFields").classList.toggle("hidden",movementCategory!=="continent");$("transportFields").classList.toggle("hidden",movementCategory!=="transport");$("transportSite").value="";$("transportContract").value="";$("emailRecipient").value="";$("sendEmail").checked=false;$("opMessage").textContent="";renderForms();show("operation");showOperationStage("photos")}
 function renderForms(){
- $("machineForms").innerHTML=forms.map((f,i)=>'<article class="machine-card" data-card="'+i+'"><div class="machine-head"><h2>Machine '+(i+1)+'</h2><div>'+ (i===activeIndex?'<span class="pill">Photos sélectionnées</span>':'<button class="link" data-select="'+i+'">Sélectionner</button>')+'</div></div><label>Numéro / nom de machine<input data-machine="'+i+'" value="'+escapeHtml(f.machine)+'" placeholder="Saisir le numéro de machine" autocomplete="off"></label>'+(movementCategory==="transport"?'<label>Numéro de contrat (facultatif — à renseigner si connu)<input data-contract="'+i+'" value="'+escapeHtml(f.contract||"")+'" maxlength="100" placeholder="Laisser vide si inconnu" autocomplete="off"></label><label>Site / chantier *<input data-site="'+i+'" value="'+escapeHtml(f.site||"")+'" maxlength="200" placeholder="Nom du chantier" autocomplete="off"></label>':'')+(movementCategory==="location"?'<label>'+(kind==="depart"?"Information supplémentaire ?":"Incident ?")+'</label><div class="yesno"><label><input type="radio" name="yes-'+i+'" data-yes="false" '+(!f.yes?"checked":"")+'><span>NON</span></label><label><input type="radio" name="yes-'+i+'" data-yes="true" '+(f.yes?"checked":"")+'><span>OUI</span></label></div>'+(f.yes?'<label>Commentaire obligatoire<textarea data-comment="'+i+'" placeholder="Décris l’information ou l’incident">'+escapeHtml(f.comment)+'</textarea></label>':''):'')+'<div class="section-head"><strong class="muted">'+f.photos.length+' photo(s)</strong></div><div class="photo-row">'+f.photos.map((p,j)=>'<div class="photo"><img src="'+p.url+'" alt="Photo '+(j+1)+'"><button data-remove="'+i+':'+j+'" aria-label="Supprimer la photo">×</button></div>').join("")+'</div>'+(forms.length>1?'<button class="remove" data-delete="'+i+'">Supprimer cette machine</button>':'')+'</article>').join("");
+ $("machineForms").innerHTML=forms.map((f,i)=>'<article class="machine-card" data-card="'+i+'"><div class="machine-head"><h2>Machine '+(i+1)+'</h2><div>'+ (i===activeIndex?'<span class="pill">Photos sélectionnées</span>':'<button class="link" data-select="'+i+'">Sélectionner</button>')+'</div></div><label>Numéro / nom de machine<input data-machine="'+i+'" value="'+escapeHtml(f.machine)+'" placeholder="Saisir le numéro de machine" autocomplete="off"></label>'++(movementCategory==="location"?'<label>'+(kind==="depart"?"Information supplémentaire ?":"Incident ?")+'</label><div class="yesno"><label><input type="radio" name="yes-'+i+'" data-yes="false" '+(!f.yes?"checked":"")+'><span>NON</span></label><label><input type="radio" name="yes-'+i+'" data-yes="true" '+(f.yes?"checked":"")+'><span>OUI</span></label></div>'+(f.yes?'<label>Commentaire obligatoire<textarea data-comment="'+i+'" placeholder="Décris l’information ou l’incident">'+escapeHtml(f.comment)+'</textarea></label>':''):'')+'<div class="section-head"><strong class="muted">'+f.photos.length+' photo(s)</strong></div><div class="photo-row">'+f.photos.map((p,j)=>'<div class="photo"><img src="'+p.url+'" alt="Photo '+(j+1)+'"><button data-remove="'+i+':'+j+'" aria-label="Supprimer la photo">×</button></div>').join("")+'</div>'+(forms.length>1?'<button class="remove" data-delete="'+i+'">Supprimer cette machine</button>':'')+'</article>').join("");
  $("machineForms").querySelectorAll("[data-machine]").forEach(el=>el.addEventListener("input",()=>forms[+el.dataset.machine].machine=el.value));
  $("machineForms").querySelectorAll("[data-contract]").forEach(el=>el.addEventListener("input",()=>forms[+el.dataset.contract].contract=el.value));
  $("machineForms").querySelectorAll("[data-site]").forEach(el=>el.addEventListener("input",()=>forms[+el.dataset.site].site=el.value));
@@ -276,6 +276,12 @@ $("capture").addEventListener("click",()=>{
 function validateGroup(){
  if(!forms.length)return "Ajoute au moins une machine.";
  if(movementCategory==="continent"&&$("sendEmail").checked&&!$("emailRecipient").value.trim())return "Renseigne l'adresse e-mail du destinataire.";
+ if(movementCategory==="transport"){
+  const site=$("transportSite").value.trim(),contract=$("transportContract").value.trim();
+  if(!site)return "Renseigne le site / chantier.";
+  if(site.length>200)return "Le site / chantier est trop long.";
+  if(contract.length>100)return "Le numéro de contrat est trop long.";
+ }
  const names=new Set();
  for(let i=0;i<forms.length;i++){
   const f=forms[i],name=f.machine.trim();
@@ -283,9 +289,9 @@ function validateGroup(){
   const key=name.toLocaleLowerCase("fr");
   if(names.has(key))return "La machine "+name+" est présente deux fois dans le groupe.";
   names.add(key);
-  if(movementCategory==="transport"&&!f.site.trim())return "Renseigne le site / chantier pour "+name+".";
-  if(movementCategory==="transport"&&f.contract.trim().length>100)return "Le numéro de contrat est trop long pour "+name+".";
-  if(movementCategory==="transport"&&f.site.trim().length>200)return "Le site / chantier est trop long pour "+name+".";
+  
+  
+  
   if(!f.photos.length)return "Ajoute au moins une photo pour la machine "+name+".";
   if(f.yes&&!f.comment.trim())return "Le commentaire est obligatoire pour "+name+".";
  }
@@ -299,7 +305,7 @@ $("submitGroup").addEventListener("click",async()=>{
   // de notification de manière contrôlée et idempotente côté serveur.
   pendingRequestId ||= crypto.randomUUID();
   const emailRequested=movementCategory==="continent"&&$("sendEmail").checked;
-  const payload={request_id:pendingRequestId,type:kind,movement_category:movementCategory,email_requested:emailRequested,email_recipient:emailRequested?$("emailRecipient").value.trim():null,device_id:device?.id,items:await Promise.all(forms.map(async f=>({machine_name:f.machine.trim(),flag:movementCategory==="location"&&f.yes,comment:movementCategory==="location"&&f.yes?f.comment.trim():null,transport_contract_number:movementCategory==="transport"?(f.contract.trim()||null):null,transport_site:movementCategory==="transport"?f.site.trim():null,photos:await Promise.all(f.photos.map(p=>blobToBase64(p.blob)))})))};
+  const payload={request_id:pendingRequestId,type:kind,movement_category:movementCategory,email_requested:emailRequested,email_recipient:emailRequested?$("emailRecipient").value.trim():null,device_id:device?.id,items:await Promise.all(forms.map(async f=>({machine_name:f.machine.trim(),flag:movementCategory==="location"&&f.yes,comment:movementCategory==="location"&&f.yes?f.comment.trim():null,transport_contract_number:movementCategory==="transport"?($("transportContract").value.trim()||null):null,transport_site:movementCategory==="transport"?$("transportSite").value.trim():null,photos:await Promise.all(f.photos.map(p=>blobToBase64(p.blob)))})))};
   const encodedSize=JSON.stringify(payload).length;if(encodedSize>5_000_000)throw new Error("Groupe trop volumineux. Réduis le nombre de photos puis réessaie.");
   const {data,error}=await db.functions.invoke("submit-operation-batch",{body:payload});
   if(error)throw error;
