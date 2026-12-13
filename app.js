@@ -46,7 +46,8 @@ $("loginBtn").addEventListener("click",async()=>{
  if(!email||!password){message.textContent="Saisis ton adresse e-mail et ton mot de passe.";return;}
  button.disabled=true;button.textContent="Connexion en cours…";
  try{
-  const loginEmail=email.includes("@")?email:email.toLowerCase()+"@operateurs.loxcorse.invalid";
+  const loginIdentifier=email.toLowerCase();
+  const loginEmail=loginIdentifier.endsWith("@operateurs.loxcorse.invalid")?loginIdentifier:loginIdentifier+"@operateurs.loxcorse.invalid";
   const {data,error}=await db.auth.signInWithPassword({email:loginEmail,password});
   if(error)throw error;
   user=data.user;await enterHome();
@@ -58,7 +59,7 @@ $("loginBtn").addEventListener("click",async()=>{
 });
 $("logout").addEventListener("click",async()=>{stopCamera();await db.auth.signOut();user=null;show("login")});
 async function enterHome(){
- const {data:p,error:pe}=await db.from("profiles").select("user_id,display_name,role").eq("user_id",user.id).maybeSingle();
+ const {data:p,error:pe}=await db.from("profiles").select("user_id,display_name,role,email").eq("user_id",user.id).maybeSingle();
  if(pe)throw new Error("Lecture du profil impossible : "+pe.message);
  if(!p){show("home");$("operatorName").textContent="Profil V2 non configuré. Le responsable doit créer votre profil avant utilisation.";return}
  profile=p;
@@ -184,12 +185,10 @@ function openIncidentDetail(item){
 }
 
 function updateHomeActionLabels(){
- const transport=movementCategory==="transport";
- const nonLocation=movementCategory!=="location";
- const departLabel=transport?"LIVRAISON":nonLocation?"ARRIVER":"DÉPART";
- const retourLabel=transport?"REPRISE":nonLocation?"DÉPART":"RETOUR";
- const departArrow=nonLocation?"↙":"↗";
- const retourArrow=nonLocation?"↗":"↙";
+ const departLabel="Départ machine";
+ const retourLabel="Retour machine";
+ const departArrow="↗";
+ const retourArrow="↙";
  const departButton=$("departBtn"),retourButton=$("retourBtn");
  if(departButton){const label=departButton.querySelector("b"),arrow=departButton.querySelector("span");if(label)label.textContent=departLabel;if(arrow)arrow.textContent=departArrow;}
  if(retourButton){const label=retourButton.querySelector("b"),arrow=retourButton.querySelector("span");if(label)label.textContent=retourLabel;if(arrow)arrow.textContent=retourArrow;}
@@ -217,14 +216,34 @@ async function loadHistory(){
   const emailLabel={not_requested:"E-mail non demandé",pending_approval:"E-mail en attente de validation Discord",processing:"E-mail en cours",sent:"E-mail envoyé",failed:"Échec e-mail"};
   $("history").innerHTML=(data||[]).length?(data||[]).map(o=>'<article class="history-item"><strong>'+escapeHtml(o.machines?.name||"Machine")+' · '+(o.movement_category==="transport"?(o.type==="depart"?"LIVRAISON":"REPRISE"):(o.type==="depart"?"DÉPART":(o.movement_category==="location"?"RÉCEPTION":"ARRIVÉE")))+'</strong><p>'+escapeHtml(categoryLabel[o.movement_category]||"Location")+' · '+new Date(o.created_at).toLocaleString("fr-FR")+(o.incident?" · INCIDENT":"")+'</p>'+(o.movement_category==="continent"?'<p>'+escapeHtml(emailLabel[o.email_status]||o.email_status)+' · '+escapeHtml(o.email_recipient||"")+(o.email_sent_at?' · '+new Date(o.email_sent_at).toLocaleString("fr-FR"):'')+(o.email_last_error?' · '+escapeHtml(o.email_last_error):'')+'</p>':'')+'</article>').join(""):'<p class="muted">Aucune opération enregistrée.</p>';
 }
-$("departBtn").addEventListener("click",()=>openGroup(movementCategory==="location"||movementCategory==="transport"?"depart":"retour"));
-$("retourBtn").addEventListener("click",()=>openGroup(movementCategory==="location"||movementCategory==="transport"?"retour":"depart"));
+$("departBtn").addEventListener("click",()=>openGroup("depart"));
+$("retourBtn").addEventListener("click",()=>openGroup("retour"));
 $("back").addEventListener("click",()=>{stopCamera();show("home")});
-$("addMachine").addEventListener("click",()=>{forms.push(newForm());activeIndex=forms.length-1;renderForms();updateCameraTarget()});
+$("addMachine").addEventListener("click",()=>{forms.push(newForm());activeIndex=forms.length-1;renderForms();showOperationStage("photos")});
+$("photosContinue").addEventListener("click",()=>{
+ const form=forms[activeIndex];
+ if(!form?.photos?.length){$("opMessage").textContent="Prends au moins une photo avant de continuer.";return}
+ $("opMessage").textContent="";renderForms();showOperationStage("info");
+});
+$("editPhotos").addEventListener("click",()=>showOperationStage("photos"));
 function newForm(){return {machine:"",yes:false,comment:"",photos:[],contract:"",site:""}}
-function openGroup(type){if(!device){notify("Ce téléphone doit être attribué par le responsable avant utilisation.");return}pendingRequestId=null;kind=type;forms=[newForm()];activeIndex=0;const isArrival=type==="retour"&&movementCategory!=="location";$("opTitle").textContent=movementCategory==="transport"?(type==="depart"?"Livraison":"Reprise"):isArrival?"Arrivée":type==="depart"?"Départ":"Retour";$("addMachine").querySelector("span").textContent="Ajouter une machine";$("continentEmailFields").classList.toggle("hidden",movementCategory!=="continent");$("emailRecipient").value="";$("sendEmail").checked=false;$("opMessage").textContent="";renderForms();show("operation");stopCamera();if(localStorage.getItem(CAMERA_READY_KEY)==="1")startCamera(true);else{$("cameraStart").classList.remove("hidden");$("capture").disabled=true}}
+function showOperationStage(stage){
+ const photos=stage==="photos";
+ $("photosStep").classList.toggle("hidden",!photos);
+ $("infoStep").classList.toggle("hidden",photos);
+ if(photos){
+  updateCameraTarget();updatePhotoCount();stopCamera();
+  if(localStorage.getItem(CAMERA_READY_KEY)==="1")startCamera(true);
+  else{$("cameraStart").classList.remove("hidden");$("capture").disabled=true}
+ }else stopCamera();
+}
+function updatePhotoCount(){
+ const count=forms[activeIndex]?.photos?.length||0;
+ $("photoCount").textContent=count+" photo(s) prise(s) pour cette machine.";
+}
+function openGroup(type){if(!device){notify("Ce téléphone doit être attribué par le responsable avant utilisation.");return}pendingRequestId=null;kind=type;forms=[newForm()];activeIndex=0;const isArrival=type==="retour"&&movementCategory!=="location";$("opTitle").textContent=movementCategory==="transport"?(type==="depart"?"Départ transport":"Retour transport"):isArrival?"Arrivée":type==="depart"?"Départ":"Retour";$("continentEmailFields").classList.toggle("hidden",movementCategory!=="continent");$("transportFields").classList.toggle("hidden",movementCategory!=="transport");$("transportSite").value="";$("transportContract").value="";$("emailRecipient").value="";$("sendEmail").checked=false;$("opMessage").textContent="";renderForms();show("operation");showOperationStage("photos")}
 function renderForms(){
- $("machineForms").innerHTML=forms.map((f,i)=>'<article class="machine-card" data-card="'+i+'"><div class="machine-head"><h2>Machine '+(i+1)+'</h2><div>'+ (i===activeIndex?'<span class="pill">Photos sélectionnées</span>':'<button class="link" data-select="'+i+'">Sélectionner</button>')+'</div></div><label>Numéro / nom de machine<input data-machine="'+i+'" value="'+escapeHtml(f.machine)+'" placeholder="Saisir le numéro de machine" autocomplete="off"></label>'+(movementCategory==="transport"?'<label>Numéro de contrat (facultatif — à renseigner si connu)<input data-contract="'+i+'" value="'+escapeHtml(f.contract||"")+'" maxlength="100" placeholder="Laisser vide si inconnu" autocomplete="off"></label><label>Site / chantier *<input data-site="'+i+'" value="'+escapeHtml(f.site||"")+'" maxlength="200" placeholder="Nom du chantier" autocomplete="off"></label>':'')+(movementCategory==="location"?'<label>'+(kind==="depart"?"Information supplémentaire ?":"Incident ?")+'</label><div class="yesno"><label><input type="radio" name="yes-'+i+'" data-yes="false" '+(!f.yes?"checked":"")+'><span>NON</span></label><label><input type="radio" name="yes-'+i+'" data-yes="true" '+(f.yes?"checked":"")+'><span>OUI</span></label></div>'+(f.yes?'<label>Commentaire obligatoire<textarea data-comment="'+i+'" placeholder="Décris l’information ou l’incident">'+escapeHtml(f.comment)+'</textarea></label>':''):'')+'<div class="section-head"><strong class="muted">'+f.photos.length+' photo(s)</strong></div><div class="photo-row">'+f.photos.map((p,j)=>'<div class="photo"><img src="'+p.url+'" alt="Photo '+(j+1)+'"><button data-remove="'+i+':'+j+'" aria-label="Supprimer la photo">×</button></div>').join("")+'</div>'+(forms.length>1?'<button class="remove" data-delete="'+i+'">Supprimer cette machine</button>':'')+'</article>').join("");
+ $("machineForms").innerHTML=forms.map((f,i)=>'<article class="machine-card" data-card="'+i+'"><div class="machine-head"><h2>Machine '+(i+1)+'</h2><div>'+ (i===activeIndex?'<span class="pill">Photos sélectionnées</span>':'<button class="link" data-select="'+i+'">Sélectionner</button>')+'</div></div><label>Numéro / nom de machine<input data-machine="'+i+'" value="'+escapeHtml(f.machine)+'" placeholder="Saisir le numéro de machine" autocomplete="off"></label>'+ (movementCategory==="location"?'<label>'+(kind==="depart"?"Information supplémentaire ?":"Incident ?")+'</label><div class="yesno"><label><input type="radio" name="yes-'+i+'" data-yes="false" '+(!f.yes?"checked":"")+'><span>NON</span></label><label><input type="radio" name="yes-'+i+'" data-yes="true" '+(f.yes?"checked":"")+'><span>OUI</span></label></div>'+(f.yes?'<label>Commentaire obligatoire<textarea data-comment="'+i+'" placeholder="Décris l’information ou l’incident">'+escapeHtml(f.comment)+'</textarea></label>':''):'')+'<div class="section-head"><strong class="muted">'+f.photos.length+' photo(s)</strong></div><div class="photo-row">'+f.photos.map((p,j)=>'<div class="photo"><img src="'+p.url+'" alt="Photo '+(j+1)+'"><button data-remove="'+i+':'+j+'" aria-label="Supprimer la photo">×</button></div>').join("")+'</div>'+(forms.length>1?'<button class="remove" data-delete="'+i+'">Supprimer cette machine</button>':'')+'</article>').join("");
  $("machineForms").querySelectorAll("[data-machine]").forEach(el=>el.addEventListener("input",()=>forms[+el.dataset.machine].machine=el.value));
  $("machineForms").querySelectorAll("[data-contract]").forEach(el=>el.addEventListener("input",()=>forms[+el.dataset.contract].contract=el.value));
  $("machineForms").querySelectorAll("[data-site]").forEach(el=>el.addEventListener("input",()=>forms[+el.dataset.site].site=el.value));
@@ -253,21 +272,29 @@ $("cameraStart").addEventListener("click",()=>startCamera(false));
 $("capture").addEventListener("click",()=>{
  const video=$("video");if(!video.videoWidth){notify("Attends que la caméra soit prête.");return}
  const canvas=document.createElement("canvas"),scale=Math.min(1,1440/video.videoWidth);canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);canvas.getContext("2d").drawImage(video,0,0,canvas.width,canvas.height);
- canvas.toBlob(blob=>{if(!blob)return;forms[activeIndex].photos.push({blob,url:URL.createObjectURL(blob)});renderForms();updateCameraTarget()},"image/jpeg",.62);
+ canvas.toBlob(blob=>{if(!blob)return;forms[activeIndex].photos.push({blob,url:URL.createObjectURL(blob)});renderForms();updateCameraTarget();updatePhotoCount()},"image/jpeg",.62);
 });
 function validateGroup(){
  if(!forms.length)return "Ajoute au moins une machine.";
  if(movementCategory==="continent"&&$("sendEmail").checked&&!$("emailRecipient").value.trim())return "Renseigne l'adresse e-mail du destinataire.";
+ if(movementCategory==="continent"&&$("sendEmail").checked&&!profile?.email)return "Adresse e-mail opérateur manquante : contacte le responsable.";
+ if(movementCategory==="transport"){
+  const site=$("transportSite").value.trim(),contract=$("transportContract").value.trim();
+  if(!site)return "Renseigne le site / chantier.";
+  if(site.length>200)return "Le site / chantier est trop long.";
+  if(contract.length>100)return "Le numéro de contrat est trop long.";
+ }
  const names=new Set();
  for(let i=0;i<forms.length;i++){
   const f=forms[i],name=f.machine.trim();
   if(!name)return "Renseigne le numéro de la machine "+(i+1)+".";
+  if(movementCategory==="transport"&&name.length>70)return "Le numéro de machine Transport doit contenir 70 caractères maximum pour rester lisible dans Discord.";
   const key=name.toLocaleLowerCase("fr");
   if(names.has(key))return "La machine "+name+" est présente deux fois dans le groupe.";
   names.add(key);
-  if(movementCategory==="transport"&&!f.site.trim())return "Renseigne le site / chantier pour "+name+".";
-  if(movementCategory==="transport"&&f.contract.trim().length>100)return "Le numéro de contrat est trop long pour "+name+".";
-  if(movementCategory==="transport"&&f.site.trim().length>200)return "Le site / chantier est trop long pour "+name+".";
+  
+  
+  
   if(!f.photos.length)return "Ajoute au moins une photo pour la machine "+name+".";
   if(f.yes&&!f.comment.trim())return "Le commentaire est obligatoire pour "+name+".";
  }
@@ -281,7 +308,7 @@ $("submitGroup").addEventListener("click",async()=>{
   // de notification de manière contrôlée et idempotente côté serveur.
   pendingRequestId ||= crypto.randomUUID();
   const emailRequested=movementCategory==="continent"&&$("sendEmail").checked;
-  const payload={request_id:pendingRequestId,type:kind,movement_category:movementCategory,email_requested:emailRequested,email_recipient:emailRequested?$("emailRecipient").value.trim():null,device_id:device?.id,items:await Promise.all(forms.map(async f=>({machine_name:f.machine.trim(),flag:movementCategory==="location"&&f.yes,comment:movementCategory==="location"&&f.yes?f.comment.trim():null,transport_contract_number:movementCategory==="transport"?(f.contract.trim()||null):null,transport_site:movementCategory==="transport"?f.site.trim():null,photos:await Promise.all(f.photos.map(p=>blobToBase64(p.blob)))})))};
+  const payload={request_id:pendingRequestId,type:kind,movement_category:movementCategory,email_requested:emailRequested,email_recipient:emailRequested?$("emailRecipient").value.trim():null,device_id:device?.id,items:await Promise.all(forms.map(async f=>({machine_name:f.machine.trim(),flag:movementCategory==="location"&&f.yes,comment:movementCategory==="location"&&f.yes?f.comment.trim():null,transport_contract_number:movementCategory==="transport"?($("transportContract").value.trim()||null):null,transport_site:movementCategory==="transport"?$("transportSite").value.trim():null,photos:await Promise.all(f.photos.map(p=>blobToBase64(p.blob)))})))};
   const encodedSize=JSON.stringify(payload).length;if(encodedSize>5_000_000)throw new Error("Groupe trop volumineux. Réduis le nombre de photos puis réessaie.");
   const {data,error}=await db.functions.invoke("submit-operation-batch",{body:payload});
   if(error)throw error;
@@ -307,14 +334,32 @@ async function openAdmin(){
  await refreshOperators();
 }
 async function refreshOperators(){
- const {data,error}=await db.from("profiles").select("display_name,role,created_at").order("display_name");
+ const {data,error}=await db.from("profiles").select("user_id,display_name,role,email,created_at").order("display_name");
  const list=$("operatorList");list.innerHTML="";
  if(error){list.textContent="Impossible de charger les utilisateurs : "+error.message;return;}
  (data||[]).forEach(p=>{
   const card=document.createElement("article");card.className="history-item";
   const title=document.createElement("strong");title.textContent=p.display_name;card.append(title);
   const role=document.createElement("p");role.textContent=p.role==="admin"?"Responsable":"Opérateur";card.append(role);
-  list.append(card);
+  const label=document.createElement("label");label.textContent="Adresse e-mail de copie";
+  const input=document.createElement("input");input.type="email";input.value=p.email||"";input.placeholder="operateur@entreprise.fr";input.autocomplete="email";input.maxLength=254;
+  label.append(input);card.append(label);
+  const save=document.createElement("button");save.type="button";save.className="secondary";save.textContent="Enregistrer l’e-mail";
+  save.addEventListener("click",async()=>{
+   const email=input.value.trim();
+   if(!email||email.length>254||!email.includes("@")){$("operatorMessage").textContent="Adresse e-mail invalide.";return;}
+   save.disabled=true;save.textContent="Enregistrement…";
+   try{
+    const {data:result,error:invokeError}=await db.functions.invoke("manage-operators",{body:{action:"set_email",user_id:p.user_id,email}});
+    if(invokeError)throw invokeError;
+    if(!result?.success)throw new Error(result?.error||"Modification impossible.");
+    $("operatorMessage").textContent="Adresse e-mail enregistrée pour "+p.display_name+".";
+    if(p.user_id===user.id)profile.email=email;
+    p.email=email;
+   }catch(e){$("operatorMessage").textContent="Erreur : "+(e.message||"modification impossible");}
+   finally{save.disabled=false;save.textContent="Enregistrer l’e-mail";}
+  });
+  card.append(save);list.append(card);
  });
  if(!data||!data.length)list.textContent="Aucun utilisateur.";
 }
@@ -325,17 +370,19 @@ $("createOperator").addEventListener("click",async()=>{
  const username=$("operatorUsername").value.trim().toLowerCase();
  const display_name=$("operatorDisplayName").value.trim();
  const password=$("operatorPassword").value;
+ const email=$("operatorEmail").value.trim();
  const message=$("operatorMessage");message.textContent="";
  if(!/^[a-z0-9._-]{3,30}$/.test(username)){message.textContent="Identifiant invalide : 3 à 30 caractères (lettres, chiffres, point, tiret).";return;}
  if(!display_name){message.textContent="Saisis le nom de l’opérateur.";return;}
+ if(!email||email.length>254||!email.includes("@")){message.textContent="Renseigne une adresse e-mail professionnelle valide.";return;}
  if(password.length<10){message.textContent="Choisis un mot de passe d’au moins 10 caractères.";return;}
  const button=$("createOperator");button.disabled=true;button.textContent="Création…";
  try{
-  const {data,error}=await db.functions.invoke("manage-operators",{body:{action:"create_user",username,display_name,password}});
+  const {data,error}=await db.functions.invoke("manage-operators",{body:{action:"create_user",username,display_name,password,email}});
   if(error)throw error;
   if(!data||!data.success)throw new Error(data?.error||"Création impossible.");
   message.textContent="Utilisateur créé : "+username+". Il pourra se connecter avec cet identifiant et ce mot de passe.";
-  $("operatorUsername").value="";$("operatorDisplayName").value="";$("operatorPassword").value="";
+  $("operatorUsername").value="";$("operatorDisplayName").value="";$("operatorPassword").value="";$("operatorEmail").value="";
   await refreshOperators();
  }catch(error){message.textContent="Erreur : "+(error.message||"création impossible");}
  finally{button.disabled=false;button.textContent="Créer utilisateur";}

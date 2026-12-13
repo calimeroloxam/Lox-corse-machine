@@ -192,39 +192,52 @@ const cors = {
                                                                                                                   if (!claimed) continue;
 
                                                                                                                   const { data: operation, error: opError } = await admin.from("operations")
-                                                                                                                          .select("id,type,movement_category,linked_departure_id,email_requested,email_recipient,email_status,created_at,comment,info_yes,incident,machine_id,created_by,transport_contract_number,transport_site,transport_action,machines(name)")
+                                                                                                                          .select("id,type,movement_category,linked_departure_id,email_requested,email_recipient,email_status,created_at,comment,info_yes,incident,machine_id,created_by,transport_contract_number,transport_site,transport_action,batch_id,machines(name)")
                                                                                                                                   .eq("id", job.operation_id).maybeSingle();
                                                                                                                                         if (opError || !operation) throw new Error("Opération liée à la notification introuvable.");
 
                                                                                                                                               const { data: profile } = await admin.from("profiles").select("display_name").eq("user_id", operation.created_by).maybeSingle();
                                                                                                                                                     if (job.channel === "transport") {
-                                                                                                                                                      if (operation.movement_category !== "transport" || !transportChannel) throw new Error("Entrée d'historique Transport incohérente.");
-                                                                                                                                                      if (!job.discord_message_id) {
-                                                                                                                                                        const action = operation.transport_action === "livraison" ? "LIVRAISON" : "REPRISE";
-                                                                                                                                                        const content = [
-                                                                                                                                                          "**Machine :** " + ((operation as any).machines?.name || "Machine"),
-                                                                                                                                                          "**Contrat :** " + (operation.transport_contract_number || "⚠️ À compléter"),
-                                                                                                                                                          "**Site / chantier :** " + operation.transport_site,
-                                                                                                                                                          "**Mouvement :** " + action,
-                                                                                                                                                        ].join("\n");
-                                                                                                                                                        const transportComponents = operation.transport_contract_number ? [] : [{
-                                                                                          type: 1,
-                                                                                          components: [{ type: 2, style: 1, label: "Compléter le contrat", custom_id: "transport_contract_start:" + operation.id }]
-                                                                                        }];
-                                                                                        const transportPost = await sendDiscordMessage(transportChannel.id, content, [], job.id, token, transportComponents);
-                                                                                                                                                        const { error: saveTransportMessageError } = await admin.from("notification_jobs")
-                                                                                                                                                          .update({ discord_message_id: transportPost.id }).eq("id", job.id).eq("status", "processing");
-                                                                                                                                                        if (saveTransportMessageError) throw saveTransportMessageError;
-                                                                                                                                                      }
-                                                                                                                                                      const { error: transportSentError } = await admin.from("notification_jobs").update({
-                                                                                                                                                        status: "sent", sent_at: new Date().toISOString(), last_error: null, locked_at: null
-                                                                                                                                                      }).eq("id", job.id).eq("status", "processing");
-                                                                                                                                                      if (transportSentError) throw transportSentError;
-                                                                                                                                                      results.push({ operation_id: operation.id, channel: "transport", status: "sent" });
-                                                                                                                                                      continue;
-                                                                                                                                                    }
+                      if (operation.movement_category !== "transport" || !transportChannel || !operation.batch_id) throw new Error("Entrée d'historique Transport incohérente.");
+                      if (!job.discord_message_id) {
+                        const { data: batchOperations, error: batchOperationsError } = await admin.from("operations")
+                          .select("id,type,created_at,transport_contract_number,transport_site,transport_action,machines(name)")
+                          .eq("batch_id", operation.batch_id).eq("movement_category", "transport")
+                          .order("created_at", { ascending: true });
+                        if (batchOperationsError || !batchOperations?.length) throw new Error("Impossible de charger les machines du groupe Transport.");
+                        const first = batchOperations[0];
+                        const action = first.transport_action === "livraison" ? "LIVRAISON" : "REPRISE";
+                        const machineLines = batchOperations.map((item: any, index: number) =>
+                          (index + 1) + ". " + String(item.machines?.name || "Machine")
+                        );
+                        const content = [
+                          "🚚 **RÉCAPITULATIF TRANSPORT**",
+                          "**Opérateur :** " + (profile?.display_name || "Opérateur"),
+                          "**Site / chantier :** " + (first.transport_site || "Non renseigné"),
+                          "**Mouvement :** " + action,
+                          "**Machines (" + batchOperations.length + ") :**",
+                          ...machineLines,
+                          "**Contrat :** " + (first.transport_contract_number || "⚠️ À compléter"),
+                          "**Date :** " + new Date(first.created_at).toLocaleString("fr-FR", { timeZone: "Europe/Paris" }),
+                        ].join("\n");
+                        const transportComponents = first.transport_contract_number ? [] : [{
+                          type: 1,
+                          components: [{ type: 2, style: 1, label: "Compléter le contrat", custom_id: "transport_contract_start:" + operation.id }]
+                        }];
+                        const transportPost = await sendDiscordMessage(transportChannel.id, content, [], job.id, token, transportComponents);
+                        const { error: saveTransportMessageError } = await admin.from("notification_jobs")
+                          .update({ discord_message_id: transportPost.id }).eq("id", job.id).eq("status", "processing");
+                        if (saveTransportMessageError) throw saveTransportMessageError;
+                      }
+                      const { error: transportSentError } = await admin.from("notification_jobs").update({
+                        status: "sent", sent_at: new Date().toISOString(), last_error: null, locked_at: null
+                      }).eq("id", job.id).eq("status", "processing");
+                      if (transportSentError) throw transportSentError;
+                      results.push({ operation_id: operation.id, channel: "transport", status: "sent" });
+                      continue;
+                    }
 
-                                                                                                                                                    const { data: photos, error: photosError } = await admin.from("operation_photos")
+                    const { data: photos, error: photosError } = await admin.from("operation_photos")
                                                                                                                                                             .select("storage_path,sort_order").eq("operation_id", operation.id).order("sort_order");
                                                                                                                                                                   if (photosError) {
                                                                                                                                                                           await failJob(admin, job.id, photosError.message);

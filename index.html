@@ -26,34 +26,34 @@
     </section>
     <section id="login" class="panel hidden">
       <h1>Connexion</h1>
-      <label>Identifiant ou e-mail<input id="email" type="text" autocomplete="username" placeholder="pierre"></label>
+      <label>Identifiant opérateur<input id="email" type="text" autocomplete="username" placeholder="pierre"></label>
       <label>Mot de passe<input id="password" type="password" autocomplete="current-password"></label>
       <button id="loginBtn" class="primary">Se connecter</button>
       <p id="loginError" class="error"></p>
     </section>
     <section id="home" class="hidden">
       <div class="home-user"><span class="eyebrow">ESPACE OPÉRATEUR</span><p id="operatorName" class="operator-name"></p></div>
-      <div class="home-actions">
-        <button id="departBtn" class="action depart"><span>↗</span><b>DÉPART</b></button>
-        <button id="retourBtn" class="action retour"><span>↙</span><b>RETOUR</b></button>
-      </div>
       <section class="movement-picker">
         <h2>Type de mouvement</h2>
         <div class="movement-options" role="group" aria-label="Type de mouvement">
           <button type="button" class="movement-option selected" data-category="location" aria-pressed="true"><span class="movement-icon">⌂</span><b>Agence</b></button>
-          <button type="button" class="movement-option" data-category="inter_agence" aria-pressed="false"><span class="movement-icon">⇄</span><b>Inter Agence</b></button>
-          <button type="button" class="movement-option" data-category="continent" aria-pressed="false"><span class="movement-icon">◎</span><b>Continent</b></button>
           <button type="button" class="movement-option" data-category="transport" aria-pressed="false"><span class="movement-icon">⇢</span><b>Transport</b></button>
+          <button type="button" class="movement-option" data-category="inter_agence" aria-pressed="false"><span class="movement-icon">⇄</span><b>Interne</b></button>
+          <button type="button" class="movement-option" data-category="continent" aria-pressed="false"><span class="movement-icon">◎</span><b>Continent</b></button>
         </div>
       </section>
+      <div class="home-actions">
+        <button id="departBtn" class="action depart"><span>↗</span><b>Départ machine</b></button>
+        <button id="retourBtn" class="action retour"><span>↙</span><b>Retour machine</b></button>
+      </div>
       <div class="vehicle-shortcuts">
         <button id="vehicleDepartBtn" class="history-toggle" type="button">🚚 Départ camion <span id="vehiclePendingBadge" class="incident-badge hidden">0</span></button>
         <button id="vehicleReturnBtn" class="history-toggle" type="button">🚚 Retour camion</button>
       </div>
-      <button id="historyToggle" class="history-toggle" type="button" aria-expanded="false"><span>⌕</span> Consulter l'historique <span class="history-chevron">›</span></button>
+      <button id="historyToggle" class="history-toggle hidden" type="button" aria-expanded="false"><span>⌕</span> Consulter l'historique <span class="history-chevron">›</span></button>
       <section id="historyPanel" class="panel history-panel hidden"><div class="section-head"><h2>Historique</h2><button id="refresh" class="link">Actualiser</button></div><div id="history" class="history"><p class="muted">Ouvre l'historique pour consulter les mouvements.</p></div></section>
 
-      <button id="incidentToggle" class="history-toggle incident-toggle" type="button" aria-expanded="false"><span>⚠</span> Incident <span id="incidentBadge" class="incident-badge hidden" aria-label="Nouveaux incidents">0</span><span class="history-chevron">›</span></button>
+      <button id="incidentToggle" class="history-toggle incident-toggle" type="button" aria-expanded="false"><span>🛠</span> Dépannage <span id="incidentBadge" class="incident-badge hidden" aria-label="Nouveaux incidents">0</span><span class="history-chevron">›</span></button>
       <div id="incidentChoices" class="incident-choices hidden"><button id="incidentAddBtn" class="secondary" type="button">＋ Ajouter</button><button id="incidentConsultBtn" class="secondary" type="button">⌕ Consulter</button></div>
       <button id="adminBtn" class="secondary admin-home hidden">Gérer les utilisateurs</button>
       <button id="logout" class="link logout">Déconnexion</button>
@@ -124,6 +124,7 @@
         <h2>Créer utilisateur</h2>
         <label>Identifiant<input id="operatorUsername" type="text" autocomplete="off" placeholder="pierre"></label>
         <label>Nom affiché<input id="operatorDisplayName" type="text" autocomplete="name" placeholder="Pierre"></label>
+        <label>E-mail professionnel de l’opérateur<input id="operatorEmail" type="email" autocomplete="email" placeholder="pierre@entreprise.fr" required></label>
         <label>Mot de passe<input id="operatorPassword" type="password" autocomplete="new-password" placeholder="10 caractères minimum"></label>
         <button id="createOperator" class="primary">Créer utilisateur</button>
         <p id="operatorMessage" class="error"></p>
@@ -133,21 +134,34 @@
     <section id="operation" class="hidden">
       <button id="back" class="link">← Accueil</button>
       <div class="welcome operation-welcome"><h1 id="opTitle">Départ</h1></div>
-      <div id="machineForms"></div>
-      <section id="continentEmailFields" class="panel hidden">
-        <h2>Notification e-mail Continent</h2>
-        <label>Adresse e-mail du destinataire<input id="emailRecipient" type="email" inputmode="email" autocomplete="email" placeholder="client@exemple.fr"></label>
-        <label class="checkline"><input id="sendEmail" type="checkbox"> Demander l’envoi des photos par e-mail après validation dans Discord</label>
-        <p class="hint">L’e-mail ne partira pas à l’enregistrement : un opérateur devra le valider dans le message Discord.</p>
+      <section id="photosStep">
+        <section class="camera panel">
+          <div class="section-head"><h2>Photos de la machine</h2><span id="cameraTarget" class="pill">Machine 1</span></div>
+          <video id="video" autoplay playsinline muted></video>
+          <div class="camera-actions"><button id="cameraStart" class="secondary">Autoriser la caméra</button><button id="capture" class="shutter" aria-label="Prendre une photo" title="Prendre une photo" disabled><span></span></button></div>
+          <p id="photoCount" class="hint">Aucune photo prise pour cette machine.</p>
+        </section>
+        <button id="photosContinue" class="primary validate" type="button">Continuer vers les informations</button>
       </section>
-      <button id="addMachine" class="secondary add">＋ <span>Départ machine supplémentaire</span></button>
-      <section class="camera panel">
-        <div class="section-head"><h2>Photos</h2><span id="cameraTarget" class="pill">Machine 1</span></div>
-        <video id="video" autoplay playsinline muted></video>
-        <div class="camera-actions"><button id="cameraStart" class="secondary">Autoriser la caméra</button><button id="capture" class="shutter" aria-label="Prendre une photo" title="Prendre une photo" disabled><span></span></button></div>
+      <section id="infoStep" class="hidden">
+        <div class="section-head"><h2>Informations des machines</h2><button id="editPhotos" class="link" type="button">← Modifier les photos</button></div>
+        <div id="machineForms"></div>
+        <section id="transportFields" class="panel hidden">
+          <h2>Informations Transport</h2>
+          <label>Site / chantier *<input id="transportSite" maxlength="200" placeholder="Nom du chantier" autocomplete="off"></label>
+          <label>Numéro de contrat (facultatif)<input id="transportContract" maxlength="100" placeholder="Laisser vide si inconnu" autocomplete="off"></label>
+          <p class="hint">Le type LIVRAISON ou REPRISE sera déterminé automatiquement par le choix Départ ou Retour.</p>
+        </section>
+        <section id="continentEmailFields" class="panel hidden">
+          <h2>Notification e-mail Continent</h2>
+          <label>Adresse e-mail du destinataire<input id="emailRecipient" type="email" inputmode="email" autocomplete="email" placeholder="client@exemple.fr"></label>
+          <label class="checkline"><input id="sendEmail" type="checkbox"> Demander l’envoi des photos par e-mail après validation dans Discord</label>
+          <p class="hint">L’envoi reste optionnel et sera validé dans Discord. L’adresse e-mail liée à ton compte sera automatiquement mise en copie.</p>
+        </section>
+        <button id="addMachine" class="secondary add" type="button">＋ <span>Ajouter une machine</span></button>
+        <button id="submitGroup" class="primary validate">VALIDER LE GROUPE</button>
+        <p id="opMessage" class="error" role="status"></p>
       </section>
-      <button id="submitGroup" class="primary validate">VALIDER LE GROUPE</button>
-      <p id="opMessage" class="error" role="status"></p>
     </section>
   </main>
   <div id="toast" class="toast hidden" role="status"></div>
