@@ -98,3 +98,26 @@ html, body, body *{touch-action:pan-x pan-y;}
 .vehicleHomeBack{margin:8px 0}
 
 .signature-pad{display:block;width:100%;height:130px;margin:8px 0 6px;border:2px dashed #c9cdd2;border-radius:12px;background:#fff;touch-action:none;cursor:crosshair}.signature-clear{font-size:12px;padding:8px 12px}
+
+
+/* Accueil — quatre catégories en petites pastilles sur une seule ligne */
+.movement-options{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:7px;
+}
+.movement-option{
+  min-width:0;
+  min-height:58px;
+  padding:7px 3px;
+  border-radius:999px;
+  gap:4px;
+  box-shadow:none;
+}
+.movement-icon{font-size:17px;line-height:1}
+.movement-option b{font-size:10px;line-height:1.1;white-space:nowrap}
+@media(max-width:360px){
+  .movement-options{gap:4px}
+  .movement-option{min-height:54px;padding:6px 1px}
+  .movement-option b{font-size:9px}
+}
