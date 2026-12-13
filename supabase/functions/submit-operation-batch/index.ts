@@ -150,12 +150,15 @@ Deno.serve(async (req: Request) => {
 
     const { data: profile, error: profileError } = await admin
       .from("profiles")
-      .select("display_name")
+      .select("display_name,email")
       .eq("user_id", user.id)
       .single();
 
     if (profileError || !profile) {
       throw new HttpError(403, "Profil utilisateur introuvable.");
+    }
+    if (emailRequested && (!profile.email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(profile.email))) {
+      throw new HttpError(400, "Ton adresse e-mail opérateur n'est pas renseignée. Demande au responsable de compléter ton profil.");
     }
 
     const { data: assignedDevice, error: deviceError } = await admin
@@ -512,11 +515,13 @@ Deno.serve(async (req: Request) => {
       if (jobError) {
         throw new HttpError(500, "Création de la notification impossible.");
       }
-      if (movementCategory === "transport") {
+      // Un seul travail Transport par lot : le worker construit un récapitulatif
+      // contenant toutes les machines du même groupe, pas un message par machine.
+      if (movementCategory === "transport" && i === 0) {
         const { error: transportJobError } = await admin
           .from("notification_jobs")
           .insert({ operation_id: operation.id, channel: "transport", status: "pending" });
-        if (transportJobError) throw new HttpError(500, "Création de l'entrée d'historique Transport impossible.");
+        if (transportJobError) throw new HttpError(500, "Création du récapitulatif Transport impossible.");
       }
     }
 
