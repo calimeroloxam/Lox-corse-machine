@@ -218,9 +218,29 @@ async function loadHistory(){
 $("departBtn").addEventListener("click",()=>openGroup("depart"));
 $("retourBtn").addEventListener("click",()=>openGroup("retour"));
 $("back").addEventListener("click",()=>{stopCamera();show("home")});
-$("addMachine").addEventListener("click",()=>{forms.push(newForm());activeIndex=forms.length-1;renderForms();updateCameraTarget()});
+$("addMachine").addEventListener("click",()=>{forms.push(newForm());activeIndex=forms.length-1;renderForms();showOperationStage("photos")});
+$("photosContinue").addEventListener("click",()=>{
+ const form=forms[activeIndex];
+ if(!form?.photos?.length){$("opMessage").textContent="Prends au moins une photo avant de continuer.";return}
+ $("opMessage").textContent="";renderForms();showOperationStage("info");
+});
+$("editPhotos").addEventListener("click",()=>showOperationStage("photos"));
 function newForm(){return {machine:"",yes:false,comment:"",photos:[],contract:"",site:""}}
-function openGroup(type){if(!device){notify("Ce téléphone doit être attribué par le responsable avant utilisation.");return}pendingRequestId=null;kind=type;forms=[newForm()];activeIndex=0;const isArrival=type==="retour"&&movementCategory!=="location";$("opTitle").textContent=movementCategory==="transport"?(type==="depart"?"Livraison":"Reprise"):isArrival?"Arrivée":type==="depart"?"Départ":"Retour";$("addMachine").querySelector("span").textContent="Ajouter une machine";$("continentEmailFields").classList.toggle("hidden",movementCategory!=="continent");$("emailRecipient").value="";$("sendEmail").checked=false;$("opMessage").textContent="";renderForms();show("operation");stopCamera();if(localStorage.getItem(CAMERA_READY_KEY)==="1")startCamera(true);else{$("cameraStart").classList.remove("hidden");$("capture").disabled=true}}
+function showOperationStage(stage){
+ const photos=stage==="photos";
+ $("photosStep").classList.toggle("hidden",!photos);
+ $("infoStep").classList.toggle("hidden",photos);
+ if(photos){
+  updateCameraTarget();updatePhotoCount();stopCamera();
+  if(localStorage.getItem(CAMERA_READY_KEY)==="1")startCamera(true);
+  else{$("cameraStart").classList.remove("hidden");$("capture").disabled=true}
+ }else stopCamera();
+}
+function updatePhotoCount(){
+ const count=forms[activeIndex]?.photos?.length||0;
+ $("photoCount").textContent=count+" photo(s) prise(s) pour cette machine.";
+}
+function openGroup(type){if(!device){notify("Ce téléphone doit être attribué par le responsable avant utilisation.");return}pendingRequestId=null;kind=type;forms=[newForm()];activeIndex=0;const isArrival=type==="retour"&&movementCategory!=="location";$("opTitle").textContent=movementCategory==="transport"?(type==="depart"?"Départ transport":"Retour transport"):isArrival?"Arrivée":type==="depart"?"Départ":"Retour";$("continentEmailFields").classList.toggle("hidden",movementCategory!=="continent");$("emailRecipient").value="";$("sendEmail").checked=false;$("opMessage").textContent="";renderForms();show("operation");showOperationStage("photos")}
 function renderForms(){
  $("machineForms").innerHTML=forms.map((f,i)=>'<article class="machine-card" data-card="'+i+'"><div class="machine-head"><h2>Machine '+(i+1)+'</h2><div>'+ (i===activeIndex?'<span class="pill">Photos sélectionnées</span>':'<button class="link" data-select="'+i+'">Sélectionner</button>')+'</div></div><label>Numéro / nom de machine<input data-machine="'+i+'" value="'+escapeHtml(f.machine)+'" placeholder="Saisir le numéro de machine" autocomplete="off"></label>'+(movementCategory==="transport"?'<label>Numéro de contrat (facultatif — à renseigner si connu)<input data-contract="'+i+'" value="'+escapeHtml(f.contract||"")+'" maxlength="100" placeholder="Laisser vide si inconnu" autocomplete="off"></label><label>Site / chantier *<input data-site="'+i+'" value="'+escapeHtml(f.site||"")+'" maxlength="200" placeholder="Nom du chantier" autocomplete="off"></label>':'')+(movementCategory==="location"?'<label>'+(kind==="depart"?"Information supplémentaire ?":"Incident ?")+'</label><div class="yesno"><label><input type="radio" name="yes-'+i+'" data-yes="false" '+(!f.yes?"checked":"")+'><span>NON</span></label><label><input type="radio" name="yes-'+i+'" data-yes="true" '+(f.yes?"checked":"")+'><span>OUI</span></label></div>'+(f.yes?'<label>Commentaire obligatoire<textarea data-comment="'+i+'" placeholder="Décris l’information ou l’incident">'+escapeHtml(f.comment)+'</textarea></label>':''):'')+'<div class="section-head"><strong class="muted">'+f.photos.length+' photo(s)</strong></div><div class="photo-row">'+f.photos.map((p,j)=>'<div class="photo"><img src="'+p.url+'" alt="Photo '+(j+1)+'"><button data-remove="'+i+':'+j+'" aria-label="Supprimer la photo">×</button></div>').join("")+'</div>'+(forms.length>1?'<button class="remove" data-delete="'+i+'">Supprimer cette machine</button>':'')+'</article>').join("");
  $("machineForms").querySelectorAll("[data-machine]").forEach(el=>el.addEventListener("input",()=>forms[+el.dataset.machine].machine=el.value));
@@ -251,7 +271,7 @@ $("cameraStart").addEventListener("click",()=>startCamera(false));
 $("capture").addEventListener("click",()=>{
  const video=$("video");if(!video.videoWidth){notify("Attends que la caméra soit prête.");return}
  const canvas=document.createElement("canvas"),scale=Math.min(1,1440/video.videoWidth);canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);canvas.getContext("2d").drawImage(video,0,0,canvas.width,canvas.height);
- canvas.toBlob(blob=>{if(!blob)return;forms[activeIndex].photos.push({blob,url:URL.createObjectURL(blob)});renderForms();updateCameraTarget()},"image/jpeg",.62);
+ canvas.toBlob(blob=>{if(!blob)return;forms[activeIndex].photos.push({blob,url:URL.createObjectURL(blob)});renderForms();updateCameraTarget();updatePhotoCount()},"image/jpeg",.62);
 });
 function validateGroup(){
  if(!forms.length)return "Ajoute au moins une machine.";
