@@ -533,6 +533,12 @@ async function sendContinentEmail(admin: any, discordToken: string, operation: a
         content: bytesToBase64(bytes),
       });
     }
+    const { data: operatorProfile, error: operatorProfileError } = await admin.from("profiles")
+      .select("email").eq("user_id", operation.created_by).maybeSingle();
+    const operatorEmail = String(operatorProfile?.email || "").trim();
+    if (operatorProfileError || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(operatorEmail)) {
+      throw new Error("L’adresse e-mail de l’opérateur n’est pas renseignée. Demande au responsable de compléter le profil.");
+    }
     const machine = String(operation.machines?.name || "Machine");
     const isReturn = operation.type === "retour";
     const subject = (isReturn ? "Réception" : "Départ") + " de la machine " + machine + " — Loxam Agence Ajaccio";
@@ -545,6 +551,7 @@ async function sendContinentEmail(admin: any, discordToken: string, operation: a
       body: JSON.stringify({
         from: "Loxam – Agence Ajaccio <" + senderAddress + ">",
         to: [operation.email_recipient],
+        cc: [operatorEmail],
         subject,
         text: message,
         attachments,
