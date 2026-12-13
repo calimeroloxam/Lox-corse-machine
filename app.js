@@ -184,10 +184,8 @@ function openIncidentDetail(item){
 }
 
 function updateHomeActionLabels(){
- const transport=movementCategory==="transport";
- const nonLocation=movementCategory!=="location";
- const departLabel=transport?"LIVRAISON":nonLocation?"ARRIVER":"DÉPART";
- const retourLabel=transport?"REPRISE":nonLocation?"DÉPART":"RETOUR";
+ const departLabel="Départ machine";
+ const retourLabel="Retour machine";
  const departArrow=nonLocation?"↙":"↗";
  const retourArrow=nonLocation?"↗":"↙";
  const departButton=$("departBtn"),retourButton=$("retourBtn");
@@ -217,8 +215,8 @@ async function loadHistory(){
   const emailLabel={not_requested:"E-mail non demandé",pending_approval:"E-mail en attente de validation Discord",processing:"E-mail en cours",sent:"E-mail envoyé",failed:"Échec e-mail"};
   $("history").innerHTML=(data||[]).length?(data||[]).map(o=>'<article class="history-item"><strong>'+escapeHtml(o.machines?.name||"Machine")+' · '+(o.movement_category==="transport"?(o.type==="depart"?"LIVRAISON":"REPRISE"):(o.type==="depart"?"DÉPART":(o.movement_category==="location"?"RÉCEPTION":"ARRIVÉE")))+'</strong><p>'+escapeHtml(categoryLabel[o.movement_category]||"Location")+' · '+new Date(o.created_at).toLocaleString("fr-FR")+(o.incident?" · INCIDENT":"")+'</p>'+(o.movement_category==="continent"?'<p>'+escapeHtml(emailLabel[o.email_status]||o.email_status)+' · '+escapeHtml(o.email_recipient||"")+(o.email_sent_at?' · '+new Date(o.email_sent_at).toLocaleString("fr-FR"):'')+(o.email_last_error?' · '+escapeHtml(o.email_last_error):'')+'</p>':'')+'</article>').join(""):'<p class="muted">Aucune opération enregistrée.</p>';
 }
-$("departBtn").addEventListener("click",()=>openGroup(movementCategory==="location"||movementCategory==="transport"?"depart":"retour"));
-$("retourBtn").addEventListener("click",()=>openGroup(movementCategory==="location"||movementCategory==="transport"?"retour":"depart"));
+$("departBtn").addEventListener("click",()=>openGroup("depart"));
+$("retourBtn").addEventListener("click",()=>openGroup("retour"));
 $("back").addEventListener("click",()=>{stopCamera();show("home")});
 $("addMachine").addEventListener("click",()=>{forms.push(newForm());activeIndex=forms.length-1;renderForms();updateCameraTarget()});
 function newForm(){return {machine:"",yes:false,comment:"",photos:[],contract:"",site:""}}
