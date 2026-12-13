@@ -124,6 +124,7 @@
         <h2>Créer utilisateur</h2>
         <label>Identifiant<input id="operatorUsername" type="text" autocomplete="off" placeholder="pierre"></label>
         <label>Nom affiché<input id="operatorDisplayName" type="text" autocomplete="name" placeholder="Pierre"></label>
+        <label>E-mail professionnel de l’opérateur<input id="operatorEmail" type="email" autocomplete="email" placeholder="pierre@entreprise.fr" required></label>
         <label>Mot de passe<input id="operatorPassword" type="password" autocomplete="new-password" placeholder="10 caractères minimum"></label>
         <button id="createOperator" class="primary">Créer utilisateur</button>
         <p id="operatorMessage" class="error"></p>
@@ -155,7 +156,7 @@
           <h2>Notification e-mail Continent</h2>
           <label>Adresse e-mail du destinataire<input id="emailRecipient" type="email" inputmode="email" autocomplete="email" placeholder="client@exemple.fr"></label>
           <label class="checkline"><input id="sendEmail" type="checkbox"> Demander l’envoi des photos par e-mail après validation dans Discord</label>
-          <p class="hint">L’e-mail ne partira pas à l’enregistrement : un opérateur devra le valider dans le message Discord.</p>
+          <p class="hint">L’envoi reste optionnel et sera validé dans Discord. L’adresse e-mail liée à ton compte sera automatiquement mise en copie.</p>
         </section>
         <button id="addMachine" class="secondary add" type="button">＋ <span>Ajouter une machine</span></button>
         <button id="submitGroup" class="primary validate">VALIDER LE GROUPE</button>
