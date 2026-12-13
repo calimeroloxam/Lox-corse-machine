@@ -331,14 +331,32 @@ async function openAdmin(){
  await refreshOperators();
 }
 async function refreshOperators(){
- const {data,error}=await db.from("profiles").select("display_name,role,created_at").order("display_name");
+ const {data,error}=await db.from("profiles").select("user_id,display_name,role,email,created_at").order("display_name");
  const list=$("operatorList");list.innerHTML="";
  if(error){list.textContent="Impossible de charger les utilisateurs : "+error.message;return;}
  (data||[]).forEach(p=>{
   const card=document.createElement("article");card.className="history-item";
   const title=document.createElement("strong");title.textContent=p.display_name;card.append(title);
   const role=document.createElement("p");role.textContent=p.role==="admin"?"Responsable":"Opérateur";card.append(role);
-  list.append(card);
+  const label=document.createElement("label");label.textContent="Adresse e-mail de copie";
+  const input=document.createElement("input");input.type="email";input.value=p.email||"";input.placeholder="operateur@entreprise.fr";input.autocomplete="email";input.maxLength=254;
+  label.append(input);card.append(label);
+  const save=document.createElement("button");save.type="button";save.className="secondary";save.textContent="Enregistrer l’e-mail";
+  save.addEventListener("click",async()=>{
+   const email=input.value.trim();
+   if(!email||email.length>254||!email.includes("@")){$("operatorMessage").textContent="Adresse e-mail invalide.";return;}
+   save.disabled=true;save.textContent="Enregistrement…";
+   try{
+    const {data:result,error:invokeError}=await db.functions.invoke("manage-operators",{body:{action:"set_email",user_id:p.user_id,email}});
+    if(invokeError)throw invokeError;
+    if(!result?.success)throw new Error(result?.error||"Modification impossible.");
+    $("operatorMessage").textContent="Adresse e-mail enregistrée pour "+p.display_name+".";
+    if(p.user_id===user.id)profile.email=email;
+    p.email=email;
+   }catch(e){$("operatorMessage").textContent="Erreur : "+(e.message||"modification impossible");}
+   finally{save.disabled=false;save.textContent="Enregistrer l’e-mail";}
+  });
+  card.append(save);list.append(card);
  });
  if(!data||!data.length)list.textContent="Aucun utilisateur.";
 }
