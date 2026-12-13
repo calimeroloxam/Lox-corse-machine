@@ -133,21 +133,28 @@
     <section id="operation" class="hidden">
       <button id="back" class="link">← Accueil</button>
       <div class="welcome operation-welcome"><h1 id="opTitle">Départ</h1></div>
-      <div id="machineForms"></div>
-      <section id="continentEmailFields" class="panel hidden">
-        <h2>Notification e-mail Continent</h2>
-        <label>Adresse e-mail du destinataire<input id="emailRecipient" type="email" inputmode="email" autocomplete="email" placeholder="client@exemple.fr"></label>
-        <label class="checkline"><input id="sendEmail" type="checkbox"> Demander l’envoi des photos par e-mail après validation dans Discord</label>
-        <p class="hint">L’e-mail ne partira pas à l’enregistrement : un opérateur devra le valider dans le message Discord.</p>
+      <section id="photosStep">
+        <section class="camera panel">
+          <div class="section-head"><h2>Photos de la machine</h2><span id="cameraTarget" class="pill">Machine 1</span></div>
+          <video id="video" autoplay playsinline muted></video>
+          <div class="camera-actions"><button id="cameraStart" class="secondary">Autoriser la caméra</button><button id="capture" class="shutter" aria-label="Prendre une photo" title="Prendre une photo" disabled><span></span></button></div>
+          <p id="photoCount" class="hint">Aucune photo prise pour cette machine.</p>
+        </section>
+        <button id="photosContinue" class="primary validate" type="button">Continuer vers les informations</button>
       </section>
-      <button id="addMachine" class="secondary add">＋ <span>Départ machine supplémentaire</span></button>
-      <section class="camera panel">
-        <div class="section-head"><h2>Photos</h2><span id="cameraTarget" class="pill">Machine 1</span></div>
-        <video id="video" autoplay playsinline muted></video>
-        <div class="camera-actions"><button id="cameraStart" class="secondary">Autoriser la caméra</button><button id="capture" class="shutter" aria-label="Prendre une photo" title="Prendre une photo" disabled><span></span></button></div>
+      <section id="infoStep" class="hidden">
+        <div class="section-head"><h2>Informations des machines</h2><button id="editPhotos" class="link" type="button">← Modifier les photos</button></div>
+        <div id="machineForms"></div>
+        <section id="continentEmailFields" class="panel hidden">
+          <h2>Notification e-mail Continent</h2>
+          <label>Adresse e-mail du destinataire<input id="emailRecipient" type="email" inputmode="email" autocomplete="email" placeholder="client@exemple.fr"></label>
+          <label class="checkline"><input id="sendEmail" type="checkbox"> Demander l’envoi des photos par e-mail après validation dans Discord</label>
+          <p class="hint">L’e-mail ne partira pas à l’enregistrement : un opérateur devra le valider dans le message Discord.</p>
+        </section>
+        <button id="addMachine" class="secondary add" type="button">＋ <span>Ajouter une machine</span></button>
+        <button id="submitGroup" class="primary validate">VALIDER LE GROUPE</button>
+        <p id="opMessage" class="error" role="status"></p>
       </section>
-      <button id="submitGroup" class="primary validate">VALIDER LE GROUPE</button>
-      <p id="opMessage" class="error" role="status"></p>
     </section>
   </main>
   <div id="toast" class="toast hidden" role="status"></div>
