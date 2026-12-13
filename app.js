@@ -46,7 +46,8 @@ $("loginBtn").addEventListener("click",async()=>{
  if(!email||!password){message.textContent="Saisis ton adresse e-mail et ton mot de passe.";return;}
  button.disabled=true;button.textContent="Connexion en cours…";
  try{
-  const loginEmail=email.includes("@")?email:email.toLowerCase()+"@operateurs.loxcorse.invalid";
+  const loginIdentifier=email.toLowerCase();
+  const loginEmail=loginIdentifier.endsWith("@operateurs.loxcorse.invalid")?loginIdentifier:loginIdentifier+"@operateurs.loxcorse.invalid";
   const {data,error}=await db.auth.signInWithPassword({email:loginEmail,password});
   if(error)throw error;
   user=data.user;await enterHome();
