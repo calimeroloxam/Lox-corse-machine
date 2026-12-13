@@ -145,6 +145,12 @@
       <section id="infoStep" class="hidden">
         <div class="section-head"><h2>Informations des machines</h2><button id="editPhotos" class="link" type="button">← Modifier les photos</button></div>
         <div id="machineForms"></div>
+        <section id="transportFields" class="panel hidden">
+          <h2>Informations Transport</h2>
+          <label>Site / chantier *<input id="transportSite" maxlength="200" placeholder="Nom du chantier" autocomplete="off"></label>
+          <label>Numéro de contrat (facultatif)<input id="transportContract" maxlength="100" placeholder="Laisser vide si inconnu" autocomplete="off"></label>
+          <p class="hint">Le type LIVRAISON ou REPRISE sera déterminé automatiquement par le choix Départ ou Retour.</p>
+        </section>
         <section id="continentEmailFields" class="panel hidden">
           <h2>Notification e-mail Continent</h2>
           <label>Adresse e-mail du destinataire<input id="emailRecipient" type="email" inputmode="email" autocomplete="email" placeholder="client@exemple.fr"></label>
