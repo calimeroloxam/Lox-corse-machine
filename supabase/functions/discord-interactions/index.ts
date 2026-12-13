@@ -268,7 +268,7 @@ Deno.serve(async (req: Request) => {
 
   if (interaction.type === 3 && action === "transport_contract_start" && isUuid(id)) {
     const { data: operation, error: operationError } = await admin.from("operations")
-      .select("id,movement_category,transport_contract_number,transport_site,transport_action,machines(name)")
+      .select("id,batch_id,movement_category,transport_contract_number,transport_site,transport_action,machines(name)")
       .eq("id", id).maybeSingle();
     if (operationError || !operation || operation.movement_category !== "transport") return ephemeral("Mouvement Transport introuvable.");
     const messageId = String(interaction.message?.id || "");
@@ -276,11 +276,14 @@ Deno.serve(async (req: Request) => {
       .select("id,discord_message_id,status").eq("operation_id", id).eq("channel", "transport").eq("discord_message_id", messageId).maybeSingle();
     if (jobError || !job || job.status !== "sent") return ephemeral("Cette entrée ne correspond pas à l'historique Transport officiel.");
     if (operation.transport_contract_number) {
+      const { data: items } = await admin.from("operations").select("machines(name)").eq("batch_id", operation.batch_id).eq("movement_category", "transport").order("created_at");
       const content = [
-        "**Machine :** " + (operation as any).machines?.name,
-        "**Contrat :** " + operation.transport_contract_number,
+        "🚚 **RÉCAPITULATIF TRANSPORT**",
         "**Site / chantier :** " + operation.transport_site,
         "**Mouvement :** " + (operation.transport_action === "livraison" ? "LIVRAISON" : "REPRISE"),
+        "**Machines (" + (items || []).length + ") :**",
+        ...(items || []).map((item: any, index: number) => (index + 1) + ". " + String(item.machines?.name || "Machine")),
+        "**Contrat :** " + operation.transport_contract_number,
       ].join("\n");
       return json({ type: 7, data: { content, components: [] } });
     }
@@ -298,31 +301,26 @@ Deno.serve(async (req: Request) => {
     const contract = String(fields.contract || "").trim();
     if (!contract || contract.length > 100) return ephemeral("Saisis un numéro de contrat valide (100 caractères maximum).");
     const { data: operation, error: operationError } = await admin.from("operations")
-      .select("id,movement_category,transport_contract_number,transport_site,transport_action,machines(name)")
+      .select("id,batch_id,movement_category,transport_contract_number,transport_site,transport_action")
       .eq("id", id).maybeSingle();
-    if (operationError || !operation || operation.movement_category !== "transport") return ephemeral("Mouvement Transport introuvable.");
+    if (operationError || !operation || operation.movement_category !== "transport" || !operation.batch_id) return ephemeral("Mouvement Transport introuvable.");
     const { data: job, error: jobError } = await admin.from("notification_jobs")
       .select("id,discord_message_id,status").eq("operation_id", id).eq("channel", "transport").eq("discord_message_id", messageId).maybeSingle();
     if (jobError || !job || job.status !== "sent") return ephemeral("Cette entrée ne correspond pas à l'historique Transport officiel.");
-    let savedContract = operation.transport_contract_number;
-    if (!savedContract) {
-      const { data: updated, error: updateError } = await admin.from("operations")
-        .update({ transport_contract_number: contract })
-        .eq("id", id).eq("movement_category", "transport").is("transport_contract_number", null)
-        .select("id").maybeSingle();
-      if (updateError) return ephemeral("Enregistrement du contrat impossible. Réessaie.");
-      savedContract = updated ? contract : null;
-      if (!savedContract) {
-        const { data: current } = await admin.from("operations").select("transport_contract_number").eq("id", id).maybeSingle();
-        savedContract = current?.transport_contract_number || "";
-      }
-    }
-    if (!savedContract) return ephemeral("Le contrat n'a pas pu être enregistré. Réessaie.");
+    const { error: updateError } = await admin.from("operations")
+      .update({ transport_contract_number: contract })
+      .eq("batch_id", operation.batch_id).eq("movement_category", "transport").is("transport_contract_number", null);
+    if (updateError) return ephemeral("Enregistrement du contrat impossible. Réessaie.");
+    const { data: items, error: itemsError } = await admin.from("operations")
+      .select("machines(name)").eq("batch_id", operation.batch_id).eq("movement_category", "transport").order("created_at");
+    if (itemsError || !items?.length) return ephemeral("Contrat enregistré, mais impossible de relire les machines du groupe.");
     const content = [
-      "**Machine :** " + (operation as any).machines?.name,
-      "**Contrat :** " + savedContract,
+      "🚚 **RÉCAPITULATIF TRANSPORT**",
       "**Site / chantier :** " + operation.transport_site,
       "**Mouvement :** " + (operation.transport_action === "livraison" ? "LIVRAISON" : "REPRISE"),
+      "**Machines (" + items.length + ") :**",
+      ...items.map((item: any, index: number) => (index + 1) + ". " + String(item.machines?.name || "Machine")),
+      "**Contrat :** " + contract,
     ].join("\n");
     const patch = await fetch("https://discord.com/api/v10/channels/" + interaction.channel_id + "/messages/" + messageId, {
       method: "PATCH",
@@ -330,7 +328,7 @@ Deno.serve(async (req: Request) => {
       body: JSON.stringify({ content, components: [], allowed_mentions: { parse: [] } }),
     });
     if (!patch.ok) return ephemeral("Contrat enregistré dans l'application, mais l'entrée Discord n'a pas pu être actualisée. Préviens le responsable.");
-    return ephemeral("Numéro de contrat enregistré et ajouté à l'historique Transport.");
+    return ephemeral("Numéro de contrat enregistré pour toutes les machines du groupe.");
   }
 
   if (interaction.type === 3 && action === "incident_report_start" && isUuid(id)) {
