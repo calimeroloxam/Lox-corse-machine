@@ -157,7 +157,7 @@ Deno.serve(async (req: Request) => {
     if (profileError || !profile) {
       throw new HttpError(403, "Profil utilisateur introuvable.");
     }
-    if (emailRequested && (!profile.email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(profile.email))) {
+    if (emailRequested && (!profile.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email))) {
       throw new HttpError(400, "Ton adresse e-mail opérateur n'est pas renseignée. Demande au responsable de compléter ton profil.");
     }
 
