@@ -263,6 +263,9 @@ Deno.serve(async (req: Request) => {
     if (names.some((name: string) => !name || name.length > 120)) {
       throw new HttpError(400, "Nom de machine invalide (120 caractères maximum).");
     }
+    if (movementCategory === "transport" && names.some((name: string) => name.length > 70)) {
+      throw new HttpError(400, "Pour garder le récapitulatif lisible dans Discord, le numéro de machine Transport doit contenir 70 caractères maximum.");
+    }
 
     const normalizedNames = names.map((name: string) =>
       name.toLowerCase()
