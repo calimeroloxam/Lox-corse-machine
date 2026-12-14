@@ -180,7 +180,10 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&user&&$("
 function openIncidentDetail(item){
  if(!item)return;
  selectedIncident=item;
- $("incidentDetailContent").innerHTML='<div class="incident-detail-field"><span>Machine</span><strong>'+escapeHtml(item.machine)+'</strong></div><div class="incident-detail-field"><span>Contact client</span><strong>'+escapeHtml(item.contact_phone)+'</strong></div><div class="incident-detail-field"><span>Zone</span><strong>'+escapeHtml(item.zone)+'</strong></div><div class="incident-detail-field"><span>Incident</span><p>'+escapeHtml(item.description).replace(/\n/g,"<br>")+'</p></div><div class="incident-detail-field"><span>Signalé par</span><strong>'+escapeHtml(item.created_by_discord_name||item.profiles?.display_name||"Opérateur")+'</strong></div><div class="incident-detail-field"><span>Date et heure</span><strong>'+new Date(item.created_at).toLocaleString("fr-FR")+'</strong></div>';
+ const phoneDisplay=String(item.contact_phone??"");
+ const phoneHref=phoneDisplay.replace(/[^\d+]/g,"").replace(/(?!^)\+/g,"");
+ const phoneMarkup=/^\+?\d{6,15}$/.test(phoneHref)?'<a class="incident-phone-link" href="tel:'+phoneHref+'">'+escapeHtml(phoneDisplay)+'</a>':escapeHtml(phoneDisplay);
+ $("incidentDetailContent").innerHTML='<div class="incident-detail-field"><span>Machine</span><strong>'+escapeHtml(item.machine)+'</strong></div><div class="incident-detail-field"><span>Contact client</span><strong>'+phoneMarkup+'</strong></div><div class="incident-detail-field"><span>Zone</span><strong>'+escapeHtml(item.zone)+'</strong></div><div class="incident-detail-field"><span>Incident</span><p>'+escapeHtml(item.description).replace(/\n/g,"<br>")+'</p></div><div class="incident-detail-field"><span>Signalé par</span><strong>'+escapeHtml(item.created_by_discord_name||item.profiles?.display_name||"Opérateur")+'</strong></div><div class="incident-detail-field"><span>Date et heure</span><strong>'+new Date(item.created_at).toLocaleString("fr-FR")+'</strong></div>';
  show("incidentDetail");
 }
 
