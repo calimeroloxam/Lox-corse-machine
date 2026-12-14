@@ -121,3 +121,7 @@ html, body, body *{touch-action:pan-x pan-y;}
   .movement-option{min-height:54px;padding:6px 1px}
   .movement-option b{font-size:9px}
 }
+
+
+/* Numéro client appelable depuis le détail d’un dépannage */
+.incident-phone-link{color:#e52329;text-decoration:underline;text-underline-offset:3px;font-weight:800;display:inline-block;min-height:28px;touch-action:manipulation}
