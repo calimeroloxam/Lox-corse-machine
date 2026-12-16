@@ -78,7 +78,7 @@ async function enterHome(){
  loadVehicleData().catch(()=>{});
 }
 
-let vehiclePending=[],vehicleOpen=[],vehicleRequestSelected=null,vehicleRecordSelected=null;
+let vehiclePending=[],vehicleOpen=[],vehicleRequestSelected=null,vehicleRecordSelected=null,vehiclePhotoStream=null,vehicleDeparturePhotos=[];
 function initSignaturePad(id){const canvas=$(id),ctx=canvas.getContext("2d");ctx.strokeStyle="#172d43";ctx.lineWidth=4;ctx.lineCap="round";ctx.lineJoin="round";let drawing=false;const point=e=>{const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height}};canvas.addEventListener("pointerdown",e=>{drawing=true;canvas.setPointerCapture(e.pointerId);const p=point(e);ctx.beginPath();ctx.moveTo(p.x,p.y)});canvas.addEventListener("pointermove",e=>{if(!drawing)return;const p=point(e);ctx.lineTo(p.x,p.y);ctx.stroke()});const stop=()=>drawing=false;canvas.addEventListener("pointerup",stop);canvas.addEventListener("pointercancel",stop);return {clear(){ctx.clearRect(0,0,canvas.width,canvas.height)},value(){return canvas.toDataURL("image/png")}};}
 const vehicleDeparturePad=initSignaturePad("vehicleDepartureSignature"),vehicleReturnPad=initSignaturePad("vehicleReturnSignature");
 document.querySelectorAll("[data-clear-signature]").forEach(b=>b.addEventListener("click",()=>({vehicleDepartureSignature:vehicleDeparturePad,vehicleReturnSignature:vehicleReturnPad}[b.dataset.clearSignature]).clear()));
@@ -101,7 +101,7 @@ function selectVehicleRequest(id){
  $("vehicleStartTitle").textContent="Départ camion "+vehicleRequestSelected.truck_number;
  $("vehicleStartInfo").textContent="Contrat "+vehicleRequestSelected.contract_number+" · "+vehicleRequestSelected.customer_name;
  $("vehicleRegistration").value=vehicleRequestSelected.known_registration||"";$("vehicleDepartureOdo").value="";$("vehicleDepartureFuel").value="1";$("vehicleDepartureFuelLabel").textContent="Plein";$("vehicleDepartureObservation").value="";$("vehicleStartMessage").textContent="";
- $("vehicleStartForm").classList.remove("hidden");
+ $("vehicleStartForm").classList.add("hidden");$("vehicleStartPhotos").classList.remove("hidden");vehicleDeparturePhotos.forEach(p=>URL.revokeObjectURL(p.url));vehicleDeparturePhotos=[];$("vehiclePhotoList").innerHTML="";$("vehiclePhotoCount").textContent="Aucune photo";$("vehiclePhotoMessage").textContent="";startVehiclePhotoCamera(true);
 }
 function selectVehicleRecord(record){
  vehicleRecordSelected=record;if(!vehicleRecordSelected)return;
@@ -109,18 +109,24 @@ function selectVehicleRecord(record){
  $("vehicleReturnOdo").value="";$("vehicleReturnFuel").value="1";$("vehicleReturnFuelLabel").textContent="Plein";$("vehicleBillableLiters").value="0";$("vehicleReturnObservation").value="";$("vehicleReturnIncident").checked=false;$("vehicleReturnIncidentDescription").value="";$("vehicleReturnIncidentPhone").value="";$("vehicleReturnIncidentZone").value="";$("vehicleReturnIncidentWrap").classList.add("hidden");$("vehicleReturnMessage").textContent="";
  $("vehicleReturnForm").classList.remove("hidden");
 }
+function stopVehiclePhotoCamera(){if(vehiclePhotoStream){vehiclePhotoStream.getTracks().forEach(t=>t.stop());vehiclePhotoStream=null;}$("vehiclePhotoVideo").srcObject=null;$("vehiclePhotoCapture").disabled=true;}
+async function startVehiclePhotoCamera(automatic=false){try{if(!navigator.mediaDevices?.getUserMedia)throw new Error("Caméra indisponible sur cet appareil.");if(vehiclePhotoStream)stopVehiclePhotoCamera();vehiclePhotoStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});$("vehiclePhotoVideo").srcObject=vehiclePhotoStream;await $("vehiclePhotoVideo").play();$("vehiclePhotoCapture").disabled=false;$("vehiclePhotoMessage").textContent="";}catch(e){$("vehiclePhotoMessage").textContent="Autorisation caméra nécessaire : "+(e.message||"impossible d’ouvrir la caméra.");if(!automatic)notify("Caméra camion : "+(e.message||"indisponible"));}}
+function renderVehiclePhotos(){ $("vehiclePhotoCount").textContent=vehicleDeparturePhotos.length+" photo(s) prise(s).";$("vehiclePhotoList").innerHTML=vehicleDeparturePhotos.map((p,i)=>'<div class="photo"><img src="'+p.url+'" alt="Photo camion '+(i+1)+'"><button type="button" data-vphoto-remove="'+i+'" aria-label="Supprimer la photo">×</button></div>').join("");$("vehiclePhotoList").querySelectorAll("[data-vphoto-remove]").forEach(b=>b.addEventListener("click",()=>{const p=vehicleDeparturePhotos.splice(Number(b.dataset.vphotoRemove),1)[0];URL.revokeObjectURL(p.url);renderVehiclePhotos();}));}
+$("vehiclePhotoStart").addEventListener("click",()=>startVehiclePhotoCamera(false));
+$("vehiclePhotoCapture").addEventListener("click",()=>{const video=$("vehiclePhotoVideo");if(!video.videoWidth)return;const canvas=document.createElement("canvas"),scale=Math.min(1,1440/video.videoWidth);canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);canvas.getContext("2d").drawImage(video,0,0,canvas.width,canvas.height);canvas.toBlob(blob=>{if(!blob)return;vehicleDeparturePhotos.push({blob,url:URL.createObjectURL(blob)});renderVehiclePhotos();},"image/jpeg",.62);});
+$("vehiclePhotoContinue").addEventListener("click",()=>{if(!vehicleDeparturePhotos.length){$("vehiclePhotoMessage").textContent="Prends au moins une photo du camion.";return;}stopVehiclePhotoCamera();$("vehicleStartPhotos").classList.add("hidden");$("vehicleStartForm").classList.remove("hidden");});
 $("vehicleDepartBtn").addEventListener("click",async()=>{show("vehicleDeparture");$("vehicleStartForm").classList.add("hidden");await loadVehicleData();});
 $("vehicleReturnBtn").addEventListener("click",async()=>{show("vehicleReturn");$("vehicleReturnForm").classList.add("hidden");$("vehicleReturnTruckNumber").value="";$("vehicleFindReturnMessage").textContent="";vehicleRecordSelected=null;await loadVehicleData();});
 $("vehicleFindReturn").addEventListener("click",async()=>{const number=$("vehicleReturnTruckNumber").value.trim(),button=$("vehicleFindReturn"),message=$("vehicleFindReturnMessage");message.textContent="";$("vehicleReturnForm").classList.add("hidden");vehicleRecordSelected=null;if(!number){message.textContent="Saisis le numéro du camion.";return;}button.disabled=true;button.textContent="Recherche…";try{const result=await vehicleCall("find_open",{truck_number:number});selectVehicleRecord(result.record);}catch(e){message.textContent=e.message||"Aucun départ ouvert trouvé pour ce camion.";}finally{button.disabled=false;button.textContent="Rechercher le départ";}});
-document.querySelectorAll(".vehicleHomeBack").forEach(b=>b.addEventListener("click",()=>show("home")));
+document.querySelectorAll(".vehicleHomeBack").forEach(b=>b.addEventListener("click",()=>{stopVehiclePhotoCamera();show("home")}));
 $("vehicleDepartureFuel").addEventListener("input",e=>{$("vehicleDepartureFuelLabel").textContent=Math.round(Number(e.target.value)*100)+" %";});
 $("vehicleReturnFuel").addEventListener("input",e=>{$("vehicleReturnFuelLabel").textContent=Math.round(Number(e.target.value)*100)+" %";});
 $("vehicleReturnIncident").addEventListener("change",e=>$("vehicleReturnIncidentWrap").classList.toggle("hidden",!e.target.checked));
 $("vehicleStartSubmit").addEventListener("click",async()=>{
  const b=$("vehicleStartSubmit"),message=$("vehicleStartMessage");message.textContent="";
  try{if(!vehicleRequestSelected)throw new Error("Choisis une demande.");b.disabled=true;b.textContent="Enregistrement…";
- const result=await vehicleCall("start",{request_id:vehicleRequestSelected.id,registration:$("vehicleRegistration").value,departure_odometer:$("vehicleDepartureOdo").value,departure_fuel:$("vehicleDepartureFuel").value,observation:$("vehicleDepartureObservation").value,signature:vehicleDeparturePad.value()});
- notify(result.pdf_status==="sent"?"Départ camion enregistré. PDF envoyé dans Discord.":(result.pdf_message||"Départ enregistré, mais PDF non envoyé."));$("vehicleStartForm").classList.add("hidden");await loadVehicleData();
+ const photos=await Promise.all(vehicleDeparturePhotos.map(p=>blobToBase64(p.blob)));const result=await vehicleCall("start",{request_id:vehicleRequestSelected.id,photos,registration:$("vehicleRegistration").value,departure_odometer:$("vehicleDepartureOdo").value,departure_fuel:$("vehicleDepartureFuel").value,observation:$("vehicleDepartureObservation").value,signature:vehicleDeparturePad.value()});
+ notify((result.photos_status==="sent"?"Photos publiées dans #machine. ":"Photos non envoyées : "+(result.photos_message||"erreur")+". ")+(result.pdf_status==="sent"?"PDF envoyé dans #départ-camion.":(result.pdf_message||"PDF non envoyé.")));$("vehicleStartForm").classList.add("hidden");$("vehicleStartPhotos").classList.add("hidden");vehicleDeparturePhotos.forEach(p=>URL.revokeObjectURL(p.url));vehicleDeparturePhotos=[];await loadVehicleData();
  }catch(e){message.textContent=e.message||"Erreur.";}finally{b.disabled=false;b.textContent="Valider le départ";}
 });
 $("vehicleReturnSubmit").addEventListener("click",async()=>{
