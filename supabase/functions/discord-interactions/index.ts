@@ -120,7 +120,7 @@ Deno.serve(async (req: Request) => {
     const channelResponse = await fetch("https://discord.com/api/v10/channels/" + interaction.channel_id, { headers: { Authorization: "Bot " + token } });
     if (!channelResponse.ok) return ephemeral("Impossible de vérifier le salon des départs camion.");
     const sourceChannel = await channelResponse.json();
-    if (String(sourceChannel.guild_id || "") !== guildId || sourceChannel.name !== "départ-camions") return ephemeral("Utilise le salon #départ-camions.");
+    if (String(sourceChannel.guild_id || "") !== guildId || !["départ-camions","départ-camions-bia"].includes(sourceChannel.name)) return ephemeral("Utilise le salon #départ-camions.");
     if (interaction.type === 3) return json({ type: 9, data: {
       custom_id: "vehicle_request_submit", title: "Demande de départ camion",
       components: [
@@ -135,7 +135,7 @@ Deno.serve(async (req: Request) => {
     const truck = String(fields.truck_number || "").trim();
     if (!contract || !customer || !truck) return ephemeral("Les trois champs sont obligatoires.");
     const { data: request, error } = await admin.from("vehicle_departure_requests").insert({
-      contract_number: contract, customer_name: customer, truck_number: truck, status: "pending",
+      contract_number: contract, customer_name: customer, truck_number: truck, status: "pending", agency_code: sourceChannel.name.endsWith("-bia") ? "BIA" : "AJA",
       created_by_discord_id: actorId, created_by_discord_name: String(interaction.member?.user?.global_name || interaction.member?.user?.username || interaction.user?.username || "Discord"),
       discord_channel_id: null
     }).select("*").single();
@@ -220,7 +220,7 @@ Deno.serve(async (req: Request) => {
     });
     if (!channelResponse.ok) return ephemeral("Impossible de vérifier le salon de dépannage.");
     const sourceChannel = await channelResponse.json();
-    if (String(sourceChannel.guild_id || "") !== guildId || sourceChannel.name !== "dépannage") {
+    if (String(sourceChannel.guild_id || "") !== guildId || !["dépannage","dépannage-bia"].includes(sourceChannel.name)) {
       return ephemeral("Ce formulaire doit être utilisé dans le salon #dépannage.");
     }
     if (interaction.type === 3) {
@@ -251,6 +251,7 @@ Deno.serve(async (req: Request) => {
       contact_phone, machine, zone, description,
       created_by_discord_id: actorId,
       created_by_discord_name: discordName,
+      agency_code: sourceChannel.name.endsWith("-bia") ? "BIA" : "AJA",
     }).select("id").single();
     if (incidentError || !incident) {
       console.error("Création dépannage Discord impossible:", incidentError?.message || "aucun enregistrement retourné");
