@@ -22,7 +22,7 @@ async function postDiscordFiles(token:string,channelId:string,content:string,fil
  return await res.json();
 }
 function decodePhoto(value:string):Uint8Array{
- const raw=String(value||"").replace(/^data:image\\/[^;]+;base64,/,"");
+ const raw=String(value||"");
  if(!raw||raw.length>8_000_000)throw new Error("Photo absente ou trop volumineuse.");
  return Uint8Array.from(atob(raw),ch=>ch.charCodeAt(0));
 }
