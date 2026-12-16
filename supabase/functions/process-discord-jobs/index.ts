@@ -163,6 +163,37 @@ const cors = {
                                                                   interRetour = await ensureChild(interCategoryId, "retour", "Réceptions Inter Agence");
                                                                   continentDepart = await ensureChild(continentCategoryId, "départ", "Départs Continent");
                                                                   continentRetour = await ensureChild(continentCategoryId, "retour", "Réceptions Continent");
+                                                                  const interBiaCategoryId = await ensureCategory("Inter Agence-bia");
+                                                                  const continentBiaCategoryId = await ensureCategory("Continent-bia");
+                                                                  await ensureChild(interBiaCategoryId, "départ-bia", "Départs Inter Agence — BIA");
+                                                                  await ensureChild(interBiaCategoryId, "retour-bia", "Réceptions Inter Agence — BIA");
+                                                                  await ensureChild(continentBiaCategoryId, "départ-bia", "Départs Continent — BIA");
+                                                                  await ensureChild(continentBiaCategoryId, "retour-bia", "Réceptions Continent — BIA");
+                                                                  async function ensureRoot(name:string,topic:string) {
+                                                                    let found=channels.find((ch:any)=>ch.type===0 && ch.name===name && !ch.parent_id);
+                                                                    if(!found){const response=await fetch("https://discord.com/api/v10/guilds/"+guildId+"/channels",{method:"POST",headers:{...discordHeaders,"Content-Type":"application/json"},body:JSON.stringify({name,type:0,topic})});if(!response.ok)throw new Error("Création du salon #"+name+" impossible ("+response.status+").");found=await response.json();channels.push(found);}
+                                                                    return found;
+                                                                  }
+                                                                  const biaRoots = await Promise.all([
+                                                                    ensureRoot("départ-bia","Départs machines — Agence BIA"),
+                                                                    ensureRoot("retour-bia","Retours machines — Agence BIA"),
+                                                                    ensureRoot("incident-bia","Incidents — Agence BIA"),
+                                                                    ensureRoot("transport-bia","Récapitulatif Transport — Agence BIA"),
+                                                                    ensureRoot("machine-bia","Photos camions — Agence BIA"),
+                                                                    ensureRoot("départ-camions-bia","Demandes de départ camion — Agence BIA"),
+                                                                    ensureRoot("dépannage-bia","Création des dépannages — Agence BIA")
+                                                                  ]);
+                                                                  const biaVehicle = biaRoots[5], biaDepannage = biaRoots[6];
+                                                                  const vehicleRecent = await fetch("https://discord.com/api/v10/channels/"+biaVehicle.id+"/messages?limit=50",{headers:discordHeaders});
+                                                                  const vehicleMessages = vehicleRecent.ok ? await vehicleRecent.json() : [];
+                                                                  if(!vehicleMessages.some((m:any)=>(m.components||[]).some((row:any)=>(row.components||[]).some((button:any)=>button.custom_id==="vehicle_request_start")))) {
+                                                                    await fetch("https://discord.com/api/v10/channels/"+biaVehicle.id+"/messages",{method:"POST",headers:{...discordHeaders,"Content-Type":"application/json"},body:JSON.stringify({content:"🚚 **Demander un départ camion — BIA**",allowed_mentions:{parse:[]},components:[{type:1,components:[{type:2,style:1,label:"Créer une demande de départ",custom_id:"vehicle_request_start"}]}]})});
+                                                                  }
+                                                                  const incidentRecent = await fetch("https://discord.com/api/v10/channels/"+biaDepannage.id+"/messages?limit=50",{headers:discordHeaders});
+                                                                  const incidentMessages = incidentRecent.ok ? await incidentRecent.json() : [];
+                                                                  if(!incidentMessages.some((m:any)=>(m.components||[]).some((row:any)=>(row.components||[]).some((button:any)=>button.custom_id==="incident_register_start")))) {
+                                                                    await fetch("https://discord.com/api/v10/channels/"+biaDepannage.id+"/messages",{method:"POST",headers:{...discordHeaders,"Content-Type":"application/json"},body:JSON.stringify({content:"🛠️ **Créer un dépannage — BIA**",allowed_mentions:{parse:[]},components:[{type:1,components:[{type:2,style:1,label:"Créer un dépannage",custom_id:"incident_register_start"}]}]})});
+                                                                  }
                                                                 } catch (categorySetupError) {
                                                                   console.error("Initialisation des catégories de mouvements impossible:", categorySetupError);
                                                                 }
