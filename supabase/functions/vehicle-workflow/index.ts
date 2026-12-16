@@ -56,7 +56,7 @@ async function buildPdf(db:any,r:any,phase:string){
 async function attachPdf(db:any,r:any,phase:string,token:string){
  const bytes=await buildPdf(db,r,phase),path="records/"+r.id+"/"+(phase==="departure"?"depart.pdf":"retour.pdf");
  const {error}=await db.storage.from("vehicle-documents").upload(path,new Blob([bytes],{type:"application/pdf"}),{upsert:true,contentType:"application/pdf"});if(error)throw error;
- const channel=await resolveVehicleChannel(token,phase==="departure"?"départ-camions":"retour-camion",phase==="departure"?["départ-camion","depart-camions","depart-camion"]:["retour-camions"],true);
+ const channel=await resolveVehicleChannel(token,phase==="departure"?"départ-camions":"retour-camion",phase==="departure"?["départ-camion","depart-camions","depart-camion"]:["retour-camions"],true,r.agency_code||"AJA");
  await postDiscordFiles(token,channel,phase==="departure"?"📄 **Fiche de contrôle — départ camion** · "+r.truck_number:"📄 **Fiche de contrôle — retour camion** · "+r.truck_number,[{name:phase==="departure"?"fiche-camion-depart.pdf":"fiche-camion-retour.pdf",bytes,type:"application/pdf"}]);
  return path;
 }
