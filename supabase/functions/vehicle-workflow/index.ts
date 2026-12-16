@@ -5,7 +5,7 @@ const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"au
 const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
 const frDate=(v:string)=>new Intl.DateTimeFormat("fr-FR",{timeZone:"Europe/Paris",dateStyle:"short"}).format(new Date(v));
 const frTime=(v:string)=>new Intl.DateTimeFormat("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"}).format(new Date(v));
-function normalizeChannelName(value:string){return String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLocaleLowerCase("fr-FR").replace(/[^a-z0-9]/g,"");}
+function normalizeChannelName(value:string){return String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("fr-FR").replace(/[^a-z0-9]/g,"");}
 async function resolveVehicleChannel(token:string,name:string,aliases:string[]=[],createIfMissing=false){
  const guildId=Deno.env.get("DISCORD_GUILD_ID");if(!guildId)throw new Error("Identifiant du serveur Discord absent.");
  const res=await fetch("https://discord.com/api/v10/guilds/"+guildId+"/channels",{headers:{Authorization:"Bot "+token}});
