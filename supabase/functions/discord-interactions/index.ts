@@ -55,17 +55,28 @@ async function buildVehiclePdf(db: any, r: any): Promise<Uint8Array> {
   }
   return new Uint8Array(await pdf.save());
 }
-async function attachVehicleFinalPdf(db: any, r: any, token: string): Promise<string> {
-  if (!r.discord_channel_id || !r.discord_message_id) throw new Error("Message Discord de la demande introuvable.");
+function normalizeVehicleChannelName(value: string): string {
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("fr-FR").replace(/[^a-z0-9]/g, "");
+}
+async function resolveVehicleChannelId(token: string, guildId: string, name: string): Promise<string> {
+  const response = await fetch("https://discord.com/api/v10/guilds/" + guildId + "/channels", { headers: { Authorization: "Bot " + token } });
+  if (!response.ok) throw new Error("Lecture des salons Discord impossible (" + response.status + ").");
+  const channels = await response.json();
+  const matches = (Array.isArray(channels) ? channels : []).filter((channel: any) => normalizeVehicleChannelName(channel.name) === normalizeVehicleChannelName(name));
+  if (matches.length !== 1) throw new Error(matches.length ? "Plusieurs salons correspondent à #" + name + "." : "Salon #" + name + " introuvable.");
+  return String(matches[0].id);
+}
+async function attachVehicleFinalPdf(db: any, r: any, token: string, guildId: string): Promise<string> {
   const bytes = await buildVehiclePdf(db, r);
   const path = "records/" + r.id + "/retour.pdf";
   const { error } = await db.storage.from("vehicle-documents").upload(path, new Blob([bytes], { type: "application/pdf" }), { upsert: true, contentType: "application/pdf" });
   if (error) throw error;
+  const channelId = await resolveVehicleChannelId(token, guildId, "retour-camion");
   const form = new FormData();
-  form.append("payload_json", JSON.stringify({ content: "📄 Fiche camion — départ et retour complétés.", attachments: [] }));
-  form.append("files[0]", new Blob([bytes], { type: "application/pdf" }), "fiche-camion-complete.pdf");
-  const response = await fetch("https://discord.com/api/v10/channels/" + r.discord_channel_id + "/messages/" + r.discord_message_id, { method: "PATCH", headers: { Authorization: "Bot " + token }, body: form });
-  if (!response.ok) throw new Error("Discord refuse la pièce jointe PDF (" + response.status + ").");
+  form.append("payload_json", JSON.stringify({ content: "📄 **Fiche de contrôle — retour camion** · " + r.truck_number, allowed_mentions: { parse: [] } }));
+  form.append("files[0]", new Blob([bytes], { type: "application/pdf" }), "fiche-camion-retour.pdf");
+  const response = await fetch("https://discord.com/api/v10/channels/" + channelId + "/messages", { method: "POST", headers: { Authorization: "Bot " + token }, body: form });
+  if (!response.ok) throw new Error("Envoi du PDF dans #retour-camion impossible (" + response.status + ").");
   const { error: saveError } = await db.from("vehicle_records").update({ final_pdf_path: path }).eq("id", r.id);
   if (saveError) throw saveError;
   return path;
@@ -197,12 +208,9 @@ Deno.serve(async (req: Request) => {
     if (closeError) return ephemeral("Fermeture impossible. Le départ reste ouvert.");
     if (!closed) return ephemeral("Ce départ vient déjà d'être clôturé.");
     let pdfMessage = "";
-    try { await attachVehicleFinalPdf(admin, closed, token); }
+    try { await attachVehicleFinalPdf(admin, closed, token, guildId); }
     catch (e) { console.error("PDF fermeture camion", e); pdfMessage = " Le PDF final n'a pas pu être joint : " + (e instanceof Error ? e.message : "erreur inconnue"); }
-    await fetch("https://discord.com/api/v10/channels/" + record.discord_channel_id + "/messages/" + messageId, {
-      method: "PATCH", headers: { Authorization: "Bot " + token, "Content-Type": "application/json" },
-      body: JSON.stringify({ content: "✅ **Départ camion fermé exceptionnellement par le comptoir**\n**Camion :** " + record.truck_number + "\n**Contrat :** " + record.contract_number + "\n**Client :** " + record.customer_name + "\n**Retour automatique :** kilométrage et carburant identiques au départ." + pdfMessage, components: [], allowed_mentions: { parse: [] } })
-    });
+
     return ephemeral("Départ fermé exceptionnellement. La trace du départ et le retour automatique sont conservés." + pdfMessage);
   }
   if ((interaction.type === 3 && action === "incident_register_start") ||
