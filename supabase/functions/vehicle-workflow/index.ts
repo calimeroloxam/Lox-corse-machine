@@ -69,7 +69,7 @@ Deno.serve(async(req)=>{
  try{
   const b=await req.json(),action=String(b.action||"");
   if(action==="list"){
-   const [p,o,k]=await Promise.all([db.from("vehicle_departure_requests").select("*").eq("status","pending").eq("agency_code",profile.agency_code).order("created_at"),db.from("vehicle_records").select("*").eq("status","open").eq("agency_code",profile.agency_code).order("departure_at",{ascending:false}),db.from("vehicle_records").select("truck_number,registration,departure_at").eq("agency_code",profile.agency_code).order("departure_at",{ascending:false})]);
+   const [p,o,k]=await Promise.all([db.from("vehicle_departure_requests").select("*").eq("status","pending").order("created_at"),db.from("vehicle_records").select("*").eq("status","open").order("departure_at",{ascending:false}),db.from("vehicle_records").select("truck_number,registration,departure_at").order("departure_at",{ascending:false})]);
    if(p.error)throw p.error;if(o.error)throw o.error;if(k.error)throw k.error;
    const known=new Map();for(const row of k.data||[]){const key=String(row.truck_number||"").trim().toLocaleLowerCase("fr-FR");if(key&&!known.has(key))known.set(key,row.registration);}
    const pending=(p.data||[]).map(row=>({...row,known_registration:known.get(String(row.truck_number||"").trim().toLocaleLowerCase("fr-FR"))||""}));
@@ -77,7 +77,7 @@ Deno.serve(async(req)=>{
   }
   if(action==="find_open"){
    const truck=String(b.truck_number||"").trim();if(!truck)return reply({error:"Saisis le numéro du camion."},400);
-   const {data:r,error}=await db.from("vehicle_records").select("*").eq("status","open").eq("agency_code",profile.agency_code).eq("truck_number",truck).maybeSingle();if(error)throw error;
+   const {data:r,error}=await db.from("vehicle_records").select("*").eq("status","open").eq("truck_number",truck).maybeSingle();if(error)throw error;
    if(!r)return reply({success:false,error:"Aucun départ ouvert trouvé pour le camion "+truck+". Vérifie le numéro ou consulte le comptoir."});
    return reply({success:true,record:r});
   }
@@ -85,7 +85,7 @@ Deno.serve(async(req)=>{
    const id=String(b.request_id||""),plate=String(b.registration||"").trim().toUpperCase(),odo=Number(b.departure_odometer),fuel=Number(b.departure_fuel);
    if(!id||!Number.isSafeInteger(odo)||odo<0||!Number.isFinite(fuel)||fuel<0||fuel>1)return reply({error:"Kilométrage ou carburant invalide."},400);
    const incomingPhotos=Array.isArray(b.photos)?b.photos:[];if(!incomingPhotos.length||incomingPhotos.length>10||incomingPhotos.some((p:any)=>typeof p!=="string")||incomingPhotos.reduce((n:number,p:string)=>n+p.length,0)>5_000_000)return reply({error:"Ajoute entre 1 et 10 photos, en réduisant leur taille si nécessaire."},400);
-   const {data:q,error:qe}=await db.from("vehicle_departure_requests").select("*").eq("id",id).eq("agency_code",profile.agency_code).eq("status","pending").maybeSingle();if(qe)throw qe;if(!q)return reply({error:"Demande déjà prise ou annulée."},409);
+   const {data:q,error:qe}=await db.from("vehicle_departure_requests").select("*").eq("id",id).eq("status","pending").maybeSingle();if(qe)throw qe;if(!q)return reply({error:"Demande déjà prise ou annulée."},409);
    let reg=plate;if(!reg){const {data:last,error}=await db.from("vehicle_records").select("registration").ilike("truck_number",q.truck_number).order("departure_at",{ascending:false}).limit(1).maybeSingle();if(error)throw error;reg=last?.registration||"";}if(!reg)return reply({error:"L'immatriculation est obligatoire pour la première utilisation."},400);
    const {data:claimed,error:ce}=await db.from("vehicle_departure_requests").update({status:"started",started_at:new Date().toISOString(),started_by:user.id,updated_at:new Date().toISOString()}).eq("id",id).eq("status","pending").select("id").maybeSingle();if(ce)throw ce;if(!claimed)return reply({error:"Demande déjà prise par un autre technicien."},409);
    const {data:r,error:ie}=await db.from("vehicle_records").insert({request_id:id,agency_code:q.agency_code||profile.agency_code,contract_number:q.contract_number,customer_name:q.customer_name,truck_number:q.truck_number,registration:reg,departure_odometer:odo,departure_fuel:fuel,departure_observation:String(b.observation||"").slice(0,2000),departure_signature_data:b.signature||null,departure_by:user.id,discord_channel_id:null,discord_message_id:null}).select("*").single();
@@ -108,7 +108,7 @@ Deno.serve(async(req)=>{
    if(!id||!Number.isSafeInteger(odo)||odo<0||!Number.isFinite(fuel)||fuel<0||fuel>1||!Number.isFinite(litres)||litres<0)return reply({error:"Valeurs de retour invalides."},400);
    const incomingPhotos=Array.isArray(b.photos)?b.photos:[];if(!incomingPhotos.length||incomingPhotos.length>10||incomingPhotos.some((p:any)=>typeof p!=="string")||incomingPhotos.reduce((n:number,p:string)=>n+p.length,0)>5_000_000)return reply({error:"Ajoute entre 1 et 10 photos du camion au retour."},400);
    if(incident&&(!description||phone.length<3||phone.length>40||!zone||zone.length>160))return reply({success:false,error:"Pour l'incident, téléphone valide, zone et description sont obligatoires."});
-   const {data:current,error:currentError}=await db.from("vehicle_records").select("departure_odometer").eq("id",id).eq("agency_code",profile.agency_code).eq("status","open").maybeSingle();if(currentError)throw currentError;if(!current)return reply({error:"Départ ouvert introuvable ou retour déjà enregistré."},409);if(odo<Number(current.departure_odometer))return reply({error:"Le kilométrage de retour ne peut pas être inférieur au kilométrage de départ ("+current.departure_odometer+" km)."},400);
+   const {data:current,error:currentError}=await db.from("vehicle_records").select("departure_odometer").eq("id",id).eq("status","open").maybeSingle();if(currentError)throw currentError;if(!current)return reply({error:"Départ ouvert introuvable ou retour déjà enregistré."},409);if(odo<Number(current.departure_odometer))return reply({error:"Le kilométrage de retour ne peut pas être inférieur au kilométrage de départ ("+current.departure_odometer+" km)."},400);
    const {data:r,error}=await db.from("vehicle_records").update({return_odometer:odo,return_fuel:fuel,return_billable_liters:litres,return_observation:String(b.observation||"").slice(0,2000),return_incident:incident,return_incident_description:description||null,return_signature_data:b.signature||null,returned_at:new Date().toISOString(),returned_by:user.id,status:"returned",updated_at:new Date().toISOString()}).eq("id",id).eq("agency_code",profile.agency_code).eq("status","open").select("*").maybeSingle();
    if(error)throw error;if(!r)return reply({error:"Départ ouvert introuvable ou retour déjà enregistré."},409);
    let photosStatus="error",photosMessage="Retour enregistré, mais les photos n'ont pas pu être envoyées.";
