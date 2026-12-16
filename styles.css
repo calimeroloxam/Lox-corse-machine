@@ -125,3 +125,14 @@ html, body, body *{touch-action:pan-x pan-y;}
 
 /* Numéro client appelable depuis le détail d’un dépannage */
 .incident-phone-link{color:#e52329;text-decoration:underline;text-underline-offset:3px;font-weight:800;display:inline-block;min-height:28px;touch-action:manipulation}
+
+
+/* Parcours photos camion — même présentation que les départs/retours machine */
+#vehicleStartPhotos.camera.panel,#vehicleReturnPhotos.camera.panel{padding:14px}
+#vehicleStartPhotos.camera video,#vehicleReturnPhotos.camera video{display:block;width:100%;max-height:42vh;min-height:190px;object-fit:cover;background:#101820;border-radius:12px;margin-top:10px}
+#vehicleStartPhotos .camera-actions,#vehicleReturnPhotos .camera-actions{display:flex;justify-content:center;align-items:center;min-height:78px;margin-top:12px}
+#vehicleStartPhotos .camera-actions button[id$="Start"],#vehicleReturnPhotos .camera-actions button[id$="Start"]{min-width:100%;max-width:100%}
+#vehicleStartPhotos .camera-actions .shutter,#vehicleReturnPhotos .camera-actions .shutter{width:72px;height:72px;min-width:72px;padding:0;border-radius:50%;background:#e52329;border:5px solid #fff;box-shadow:0 0 0 2px #e52329,0 4px 12px #24242424;display:grid;place-items:center}
+#vehicleStartPhotos .camera-actions .shutter span,#vehicleReturnPhotos .camera-actions .shutter span{display:block;width:25px;height:25px;border-radius:50%;background:#fff}
+#vehicleStartPhotos .camera-actions .shutter:disabled,#vehicleReturnPhotos .camera-actions .shutter:disabled{opacity:.35}
+@media(max-width:440px){#vehicleStartPhotos.camera video,#vehicleReturnPhotos.camera video{min-height:190px}}
