@@ -5,14 +5,19 @@ const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"au
 const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
 const frDate=(v:string)=>new Intl.DateTimeFormat("fr-FR",{timeZone:"Europe/Paris",dateStyle:"short"}).format(new Date(v));
 const frTime=(v:string)=>new Intl.DateTimeFormat("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"}).format(new Date(v));
-function normalizeChannelName(value:string){return String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLocaleLowerCase("fr-FR").replace(/[^a-z0-9]/g,"");}
-async function resolveVehicleChannel(token:string,name:string){
+function normalizeChannelName(value:string){return String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("fr-FR").replace(/[^a-z0-9]/g,"");}
+async function resolveVehicleChannel(token:string,name:string,aliases:string[]=[],createIfMissing=false){
  const guildId=Deno.env.get("DISCORD_GUILD_ID");if(!guildId)throw new Error("Identifiant du serveur Discord absent.");
  const res=await fetch("https://discord.com/api/v10/guilds/"+guildId+"/channels",{headers:{Authorization:"Bot "+token}});
  if(!res.ok)throw new Error("Impossible de lire les salons Discord ("+res.status+").");
- const channels=await res.json(),matches=(Array.isArray(channels)?channels:[]).filter((ch:any)=>normalizeChannelName(ch.name)===normalizeChannelName(name));
- if(matches.length!==1)throw new Error(matches.length?"Plusieurs salons correspondent à #"+name+".":"Salon Discord #"+name+" introuvable.");
- return String(matches[0].id);
+ const channels=await res.json(),wanted=new Set([name,...aliases].map(normalizeChannelName));
+ const matches=(Array.isArray(channels)?channels:[]).filter((ch:any)=>wanted.has(normalizeChannelName(ch.name))&&ch.type===0);
+ if(matches.length>1)throw new Error("Plusieurs salons Discord correspondent à "+[name,...aliases].map(n=>"#"+n).join(" / ")+". Vérifie les noms des salons.");
+ if(matches.length===1)return String(matches[0].id);
+ if(!createIfMissing)throw new Error("Salon Discord introuvable : "+[name,...aliases].map(n=>"#"+n).join(" / ")+".");
+ const created=await fetch("https://discord.com/api/v10/guilds/"+guildId+"/channels",{method:"POST",headers:{Authorization:"Bot "+token,"Content-Type":"application/json"},body:JSON.stringify({name,type:0,topic:"LOX'CORSE MACHINE — "+name})});
+ if(!created.ok)throw new Error("Le salon #"+name+" est absent et Discord n'a pas permis sa création ("+created.status+") : "+(await created.text()).slice(0,250));
+ const channel=await created.json();return String(channel.id);
 }
 async function postDiscordFiles(token:string,channelId:string,content:string,files:{name:string;bytes:Uint8Array;type:string}[]){
  const form=new FormData();form.append("payload_json",JSON.stringify({content,allowed_mentions:{parse:[]}}));
@@ -50,7 +55,7 @@ async function buildPdf(db:any,r:any,phase:string){
 async function attachPdf(db:any,r:any,phase:string,token:string){
  const bytes=await buildPdf(db,r,phase),path="records/"+r.id+"/"+(phase==="departure"?"depart.pdf":"retour.pdf");
  const {error}=await db.storage.from("vehicle-documents").upload(path,new Blob([bytes],{type:"application/pdf"}),{upsert:true,contentType:"application/pdf"});if(error)throw error;
- const channel=await resolveVehicleChannel(token,phase==="departure"?"départ-camion":"retour-camion");
+ const channel=await resolveVehicleChannel(token,phase==="departure"?"départ-camions":"retour-camion",phase==="departure"?["départ-camion","depart-camions","depart-camion"]:["retour-camions"],true);
  await postDiscordFiles(token,channel,phase==="departure"?"📄 **Fiche de contrôle — départ camion** · "+r.truck_number:"📄 **Fiche de contrôle — retour camion** · "+r.truck_number,[{name:phase==="departure"?"fiche-camion-depart.pdf":"fiche-camion-retour.pdf",bytes,type:"application/pdf"}]);
  return path;
 }
@@ -89,7 +94,7 @@ Deno.serve(async(req)=>{
    try{
     const photos=incomingPhotos;
     
-    const channel=await resolveVehicleChannel(token,"machine");
+    const channel=await resolveVehicleChannel(token,"machine",["machines","camions"],true);
     const files=photos.map((photo:string,index:number)=>({name:"camion-"+r.truck_number.replace(/[^a-z0-9_-]/gi,"_")+"-"+(index+1)+".jpg",bytes:decodePhoto(photo),type:"image/jpeg"}));
     await postDiscordFiles(token,channel,"**"+r.truck_number+"**",files);photosStatus="sent";photosMessage="";
    }catch(e){console.error("Photos départ camion",e);photosMessage=e?.message||photosMessage;}
@@ -106,7 +111,7 @@ Deno.serve(async(req)=>{
    const {data:r,error}=await db.from("vehicle_records").update({return_odometer:odo,return_fuel:fuel,return_billable_liters:litres,return_observation:String(b.observation||"").slice(0,2000),return_incident:incident,return_incident_description:description||null,return_signature_data:b.signature||null,returned_at:new Date().toISOString(),returned_by:user.id,status:"returned",updated_at:new Date().toISOString()}).eq("id",id).eq("status","open").select("*").maybeSingle();
    if(error)throw error;if(!r)return reply({error:"Départ ouvert introuvable ou retour déjà enregistré."},409);
    let photosStatus="error",photosMessage="Retour enregistré, mais les photos n'ont pas pu être envoyées.";
-   try{const channel=await resolveVehicleChannel(token,"machine");const files=incomingPhotos.map((photo:string,index:number)=>({name:"camion-retour-"+r.truck_number.replace(/[^a-z0-9_-]/gi,"_")+"-"+(index+1)+".jpg",bytes:decodePhoto(photo),type:"image/jpeg"}));await postDiscordFiles(token,channel,"**"+r.truck_number+"**",files);photosStatus="sent";photosMessage="";}catch(e){console.error("Photos retour camion",e);photosMessage=e?.message||photosMessage;}
+   try{const channel=await resolveVehicleChannel(token,"machine",["machines","camions"],true);const files=incomingPhotos.map((photo:string,index:number)=>({name:"camion-retour-"+r.truck_number.replace(/[^a-z0-9_-]/gi,"_")+"-"+(index+1)+".jpg",bytes:decodePhoto(photo),type:"image/jpeg"}));await postDiscordFiles(token,channel,"**"+r.truck_number+"**",files);photosStatus="sent";photosMessage="";}catch(e){console.error("Photos retour camion",e);photosMessage=e?.message||photosMessage;}
    if(incident){const {error:incErr}=await db.from("incident_reports").insert({contact_phone:phone,machine:r.truck_number,zone,description,created_by:user.id});if(incErr){await db.from("vehicle_records").update({status:"open",returned_at:null,returned_by:null,return_odometer:null,return_fuel:null,return_billable_liters:null,return_incident:false,return_incident_description:null,return_signature_data:null}).eq("id",r.id);throw incErr;}}
    let pdfStatus="error",pdfMessage="Retour enregistré, mais la fiche PDF finale n'a pas pu être jointe.";try{const path=await attachPdf(db,r,"return",token);await db.from("vehicle_records").update({final_pdf_path:path}).eq("id",r.id);pdfStatus="sent";pdfMessage="";}catch(e){console.error("PDF retour camion",e);}
    return reply({success:true,record:r,pdf_status:pdfStatus,pdf_message:pdfMessage,photos_status:photosStatus,photos_message:photosMessage});
