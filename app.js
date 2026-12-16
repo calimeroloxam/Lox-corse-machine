@@ -59,7 +59,7 @@ $("loginBtn").addEventListener("click",async()=>{
 });
 $("logout").addEventListener("click",async()=>{stopCamera();await db.auth.signOut();user=null;show("login")});
 async function enterHome(){
- const {data:p,error:pe}=await db.from("profiles").select("user_id,display_name,role,email").eq("user_id",user.id).maybeSingle();
+ const {data:p,error:pe}=await db.from("profiles").select("user_id,display_name,role,email,agency_code").eq("user_id",user.id).maybeSingle();
  if(pe)throw new Error("Lecture du profil impossible : "+pe.message);
  if(!p){show("home");$("operatorName").textContent="Profil V2 non configuré. Le responsable doit créer votre profil avant utilisation.";return}
  profile=p;
@@ -72,7 +72,7 @@ async function enterHome(){
  const seenKey=INCIDENT_SEEN_PREFIX+user.id;
  if(!localStorage.getItem(seenKey))localStorage.setItem(seenKey,new Date().toISOString());
  updateIncidentBadge();
- $("operatorName").textContent="Connecté : "+profile.display_name; $("adminBtn").classList.toggle("hidden",profile.role!=="admin");
+ $("operatorName").textContent="Connecté : "+profile.display_name+" · "+(profile.role==="admin"?"Toutes agences":profile.agency_code); $("adminBtn").classList.toggle("hidden",profile.role!=="admin");
  show("home");$("historyPanel").classList.add("hidden");$("historyToggle").setAttribute("aria-expanded","false");
  db.functions.invoke("process-discord-jobs",{body:{}}).catch(()=>{});
  loadVehicleData().catch(()=>{});
@@ -349,13 +349,17 @@ async function openAdmin(){
  await refreshOperators();
 }
 async function refreshOperators(){
- const {data,error}=await db.from("profiles").select("user_id,display_name,role,email,created_at").order("display_name");
+ const {data,error}=await db.from("profiles").select("user_id,display_name,role,email,agency_code,created_at").order("display_name");
  const list=$("operatorList");list.innerHTML="";
  if(error){list.textContent="Impossible de charger les utilisateurs : "+error.message;return;}
  (data||[]).forEach(p=>{
   const card=document.createElement("article");card.className="history-item";
   const title=document.createElement("strong");title.textContent=p.display_name;card.append(title);
-  const role=document.createElement("p");role.textContent=p.role==="admin"?"Responsable":"Opérateur";card.append(role);
+  const role=document.createElement("p");role.textContent=p.role==="admin"?"Responsable général · accès AJA + BIA":"Opérateur · "+(p.agency_code||"AJA");card.append(role);
+  if(p.role!=="admin"){
+   const agencyLabel=document.createElement("label");agencyLabel.textContent="Agence";
+   const agencySelect=document.createElement("select");agencySelect.innerHTML='<option value="AJA">AJA</option><option value="BIA">BIA</option>';agencySelect.value=p.agency_code||"AJA";agencySelect.addEventListener("change",async()=>{agencySelect.disabled=true;try{const {data,error}=await db.functions.invoke("manage-operators",{body:{action:"set_agency",user_id:p.user_id,agency_code:agencySelect.value}});if(error||!data?.success)throw error||new Error(data?.error||"Modification impossible");role.textContent="Opérateur · "+agencySelect.value;}catch(e){notify(e.message||"Changement d’agence impossible.");agencySelect.value=p.agency_code||"AJA";}finally{agencySelect.disabled=false;}});agencyLabel.append(agencySelect);card.append(agencyLabel);
+  }
   const label=document.createElement("label");label.textContent="Adresse e-mail de copie";
   const input=document.createElement("input");input.type="email";input.value=p.email||"";input.placeholder="operateur@entreprise.fr";input.autocomplete="email";input.maxLength=254;
   label.append(input);card.append(label);
@@ -393,10 +397,11 @@ $("createOperator").addEventListener("click",async()=>{
  if(password.length<10){message.textContent="Choisis un mot de passe d’au moins 10 caractères.";return;}
  const button=$("createOperator");button.disabled=true;button.textContent="Création…";
  try{
-  const {data,error}=await db.functions.invoke("manage-operators",{body:{action:"create_user",username,display_name,password,email}});
+  const agency_code=$("operatorAgency").value;
+  const {data,error}=await db.functions.invoke("manage-operators",{body:{action:"create_user",username,display_name,password,email,agency_code}});
   if(error)throw error;
   if(!data||!data.success)throw new Error(data?.error||"Création impossible.");
-  message.textContent="Utilisateur créé : "+username+". Il pourra se connecter avec cet identifiant et ce mot de passe.";
+  message.textContent="Utilisateur créé : "+username+" · agence "+agency_code+". Il pourra se connecter avec cet identifiant et ce mot de passe.";
   $("operatorUsername").value="";$("operatorDisplayName").value="";$("operatorPassword").value="";$("operatorEmail").value="";
   await refreshOperators();
  }catch(error){message.textContent="Erreur : "+(error.message||"création impossible");}
