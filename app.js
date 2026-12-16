@@ -225,7 +225,7 @@ document.addEventListener("click",event=>{
 updateHomeActionLabels();
 async function loadHistory(){
  if(!db||!user)return;
- const {data,error}=await db.from("operations").select("id,type,movement_category,email_status,email_recipient,email_sent_at,email_last_error,created_at,comment,incident,machines(name)").order("created_at",{ascending:false}).limit(25);
+ const {data,error}=await db.from("operations").select("id,agency_code,type,movement_category,email_status,email_recipient,email_sent_at,email_last_error,created_at,comment,incident,machines(name)").order("created_at",{ascending:false}).limit(25);
  if(error){$("history").innerHTML='<p class="muted">Historique indisponible.</p>';return}
  const categoryLabel={location:"Location",inter_agence:"Inter Agence",continent:"Continent",transport:"Transport"};
   const emailLabel={not_requested:"E-mail non demandé",pending_approval:"E-mail en attente de validation Discord",processing:"E-mail en cours",sent:"E-mail envoyé",failed:"Échec e-mail"};
