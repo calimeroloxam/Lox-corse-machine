@@ -78,6 +78,7 @@ Deno.serve(async(req)=>{
   if(action==="start"){
    const id=String(b.request_id||""),plate=String(b.registration||"").trim().toUpperCase(),odo=Number(b.departure_odometer),fuel=Number(b.departure_fuel);
    if(!id||!Number.isSafeInteger(odo)||odo<0||!Number.isFinite(fuel)||fuel<0||fuel>1)return reply({error:"Kilométrage ou carburant invalide."},400);
+   const incomingPhotos=Array.isArray(b.photos)?b.photos:[];if(!incomingPhotos.length||incomingPhotos.length>10||incomingPhotos.some((p:any)=>typeof p!=="string")||incomingPhotos.reduce((n:number,p:string)=>n+p.length,0)>5_000_000)return reply({error:"Ajoute entre 1 et 10 photos, en réduisant leur taille si nécessaire."},400);
    const {data:q,error:qe}=await db.from("vehicle_departure_requests").select("*").eq("id",id).eq("status","pending").maybeSingle();if(qe)throw qe;if(!q)return reply({error:"Demande déjà prise ou annulée."},409);
    let reg=plate;if(!reg){const {data:last,error}=await db.from("vehicle_records").select("registration").ilike("truck_number",q.truck_number).order("departure_at",{ascending:false}).limit(1).maybeSingle();if(error)throw error;reg=last?.registration||"";}if(!reg)return reply({error:"L'immatriculation est obligatoire pour la première utilisation."},400);
    const {data:claimed,error:ce}=await db.from("vehicle_departure_requests").update({status:"started",started_at:new Date().toISOString(),started_by:user.id,updated_at:new Date().toISOString()}).eq("id",id).eq("status","pending").select("id").maybeSingle();if(ce)throw ce;if(!claimed)return reply({error:"Demande déjà prise par un autre technicien."},409);
@@ -86,8 +87,8 @@ Deno.serve(async(req)=>{
 
    let photosStatus="error",photosMessage="Départ enregistré, mais le ticket photos n'a pas pu être envoyé.";
    try{
-    const photos=Array.isArray(b.photos)?b.photos:[];
-    if(!photos.length||photos.length>12)throw new Error("Ajoute entre 1 et 12 photos au départ.");
+    const photos=incomingPhotos;
+    
     const channel=await resolveVehicleChannel(token,"machine");
     const files=photos.map((photo:string,index:number)=>({name:"camion-"+r.truck_number.replace(/[^a-z0-9_-]/gi,"_")+"-"+(index+1)+".jpg",bytes:decodePhoto(photo),type:"image/jpeg"}));
     await postDiscordFiles(token,channel,"**"+r.truck_number+"**",files);photosStatus="sent";photosMessage="";
