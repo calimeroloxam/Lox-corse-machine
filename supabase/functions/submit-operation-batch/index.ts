@@ -387,6 +387,7 @@ Deno.serve(async (req: Request) => {
           .from("operations")
           .select("id")
           .eq("machine_id", machine.id)
+          .eq("agency_code", profile.agency_code)
           .eq("movement_category", movementCategory)
           .eq("type", "depart")
           .order("created_at", { ascending: false })
