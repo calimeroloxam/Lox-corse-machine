@@ -6,16 +6,17 @@ const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status
 const frDate=(v:string)=>new Intl.DateTimeFormat("fr-FR",{timeZone:"Europe/Paris",dateStyle:"short"}).format(new Date(v));
 const frTime=(v:string)=>new Intl.DateTimeFormat("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"}).format(new Date(v));
 function normalizeChannelName(value:string){return String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("fr-FR").replace(/[^a-z0-9]/g,"");}
-async function resolveVehicleChannel(token:string,name:string,aliases:string[]=[],createIfMissing=false){
+async function resolveVehicleChannel(token:string,name:string,aliases:string[]=[],createIfMissing=false,agencyCode="AJA"){
+ const suffix=agencyCode==="BIA"?"-bia":"";
  const guildId=Deno.env.get("DISCORD_GUILD_ID");if(!guildId)throw new Error("Identifiant du serveur Discord absent.");
  const res=await fetch("https://discord.com/api/v10/guilds/"+guildId+"/channels",{headers:{Authorization:"Bot "+token}});
  if(!res.ok)throw new Error("Impossible de lire les salons Discord ("+res.status+").");
- const channels=await res.json(),wanted=new Set([name,...aliases].map(normalizeChannelName));
+ const channels=await res.json(),wanted=new Set([name,...aliases].map(n=>normalizeChannelName(n+suffix)));
  const matches=(Array.isArray(channels)?channels:[]).filter((ch:any)=>wanted.has(normalizeChannelName(ch.name))&&ch.type===0);
  if(matches.length>1)throw new Error("Plusieurs salons Discord correspondent à "+[name,...aliases].map(n=>"#"+n).join(" / ")+". Vérifie les noms des salons.");
  if(matches.length===1)return String(matches[0].id);
  if(!createIfMissing)throw new Error("Salon Discord introuvable : "+[name,...aliases].map(n=>"#"+n).join(" / ")+".");
- const created=await fetch("https://discord.com/api/v10/guilds/"+guildId+"/channels",{method:"POST",headers:{Authorization:"Bot "+token,"Content-Type":"application/json"},body:JSON.stringify({name,type:0,topic:"LOX'CORSE MACHINE — "+name})});
+ const created=await fetch("https://discord.com/api/v10/guilds/"+guildId+"/channels",{method:"POST",headers:{Authorization:"Bot "+token,"Content-Type":"application/json"},body:JSON.stringify({name:name+suffix,type:0,topic:"LOX'CORSE MACHINE — "+name})});
  if(!created.ok)throw new Error("Le salon #"+name+" est absent et Discord n'a pas permis sa création ("+created.status+") : "+(await created.text()).slice(0,250));
  const channel=await created.json();return String(channel.id);
 }
@@ -64,11 +65,11 @@ Deno.serve(async(req)=>{
  const url=Deno.env.get("SUPABASE_URL")!,anon=Deno.env.get("SUPABASE_ANON_KEY")!,service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,token=Deno.env.get("DISCORD_BOT_TOKEN")||"";
  const jwt=(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");if(!jwt)return reply({error:"Connexion requise."},401);
  const auth=createClient(url,anon,{auth:{persistSession:false}}),{data:{user},error:ae}=await auth.auth.getUser(jwt);if(ae||!user)return reply({error:"Session invalide."},401);
- const db=createClient(url,service,{auth:{persistSession:false}}),{data:profile}=await db.from("profiles").select("user_id,role").eq("user_id",user.id).maybeSingle();if(!profile)return reply({error:"Profil opérateur introuvable."},403);
+ const db=createClient(url,service,{auth:{persistSession:false}}),{data:profile}=await db.from("profiles").select("user_id,role,agency_code").eq("user_id",user.id).maybeSingle();if(!profile)return reply({error:"Profil opérateur introuvable."},403);
  try{
   const b=await req.json(),action=String(b.action||"");
   if(action==="list"){
-   const [p,o,k]=await Promise.all([db.from("vehicle_departure_requests").select("*").eq("status","pending").order("created_at"),db.from("vehicle_records").select("*").eq("status","open").order("departure_at",{ascending:false}),db.from("vehicle_records").select("truck_number,registration,departure_at").order("departure_at",{ascending:false})]);
+   const [p,o,k]=await Promise.all([db.from("vehicle_departure_requests").select("*").eq("status","pending").eq("agency_code",profile.agency_code).order("created_at"),db.from("vehicle_records").select("*").eq("status","open").eq("agency_code",profile.agency_code).order("departure_at",{ascending:false}),db.from("vehicle_records").select("truck_number,registration,departure_at").eq("agency_code",profile.agency_code).order("departure_at",{ascending:false})]);
    if(p.error)throw p.error;if(o.error)throw o.error;if(k.error)throw k.error;
    const known=new Map();for(const row of k.data||[]){const key=String(row.truck_number||"").trim().toLocaleLowerCase("fr-FR");if(key&&!known.has(key))known.set(key,row.registration);}
    const pending=(p.data||[]).map(row=>({...row,known_registration:known.get(String(row.truck_number||"").trim().toLocaleLowerCase("fr-FR"))||""}));
@@ -76,7 +77,7 @@ Deno.serve(async(req)=>{
   }
   if(action==="find_open"){
    const truck=String(b.truck_number||"").trim();if(!truck)return reply({error:"Saisis le numéro du camion."},400);
-   const {data:r,error}=await db.from("vehicle_records").select("*").eq("status","open").eq("truck_number",truck).maybeSingle();if(error)throw error;
+   const {data:r,error}=await db.from("vehicle_records").select("*").eq("status","open").eq("agency_code",profile.agency_code).eq("truck_number",truck).maybeSingle();if(error)throw error;
    if(!r)return reply({success:false,error:"Aucun départ ouvert trouvé pour le camion "+truck+". Vérifie le numéro ou consulte le comptoir."});
    return reply({success:true,record:r});
   }
@@ -84,17 +85,17 @@ Deno.serve(async(req)=>{
    const id=String(b.request_id||""),plate=String(b.registration||"").trim().toUpperCase(),odo=Number(b.departure_odometer),fuel=Number(b.departure_fuel);
    if(!id||!Number.isSafeInteger(odo)||odo<0||!Number.isFinite(fuel)||fuel<0||fuel>1)return reply({error:"Kilométrage ou carburant invalide."},400);
    const incomingPhotos=Array.isArray(b.photos)?b.photos:[];if(!incomingPhotos.length||incomingPhotos.length>10||incomingPhotos.some((p:any)=>typeof p!=="string")||incomingPhotos.reduce((n:number,p:string)=>n+p.length,0)>5_000_000)return reply({error:"Ajoute entre 1 et 10 photos, en réduisant leur taille si nécessaire."},400);
-   const {data:q,error:qe}=await db.from("vehicle_departure_requests").select("*").eq("id",id).eq("status","pending").maybeSingle();if(qe)throw qe;if(!q)return reply({error:"Demande déjà prise ou annulée."},409);
+   const {data:q,error:qe}=await db.from("vehicle_departure_requests").select("*").eq("id",id).eq("agency_code",profile.agency_code).eq("status","pending").maybeSingle();if(qe)throw qe;if(!q)return reply({error:"Demande déjà prise ou annulée."},409);
    let reg=plate;if(!reg){const {data:last,error}=await db.from("vehicle_records").select("registration").ilike("truck_number",q.truck_number).order("departure_at",{ascending:false}).limit(1).maybeSingle();if(error)throw error;reg=last?.registration||"";}if(!reg)return reply({error:"L'immatriculation est obligatoire pour la première utilisation."},400);
    const {data:claimed,error:ce}=await db.from("vehicle_departure_requests").update({status:"started",started_at:new Date().toISOString(),started_by:user.id,updated_at:new Date().toISOString()}).eq("id",id).eq("status","pending").select("id").maybeSingle();if(ce)throw ce;if(!claimed)return reply({error:"Demande déjà prise par un autre technicien."},409);
-   const {data:r,error:ie}=await db.from("vehicle_records").insert({request_id:id,contract_number:q.contract_number,customer_name:q.customer_name,truck_number:q.truck_number,registration:reg,departure_odometer:odo,departure_fuel:fuel,departure_observation:String(b.observation||"").slice(0,2000),departure_signature_data:b.signature||null,departure_by:user.id,discord_channel_id:null,discord_message_id:null}).select("*").single();
+   const {data:r,error:ie}=await db.from("vehicle_records").insert({request_id:id,agency_code:q.agency_code||profile.agency_code,contract_number:q.contract_number,customer_name:q.customer_name,truck_number:q.truck_number,registration:reg,departure_odometer:odo,departure_fuel:fuel,departure_observation:String(b.observation||"").slice(0,2000),departure_signature_data:b.signature||null,departure_by:user.id,discord_channel_id:null,discord_message_id:null}).select("*").single();
    if(ie){await db.from("vehicle_departure_requests").update({status:"pending",started_at:null,started_by:null}).eq("id",id);if(ie.code==="23505")return reply({error:"Un départ est déjà ouvert pour ce camion."},409);throw ie;}
 
    let photosStatus="error",photosMessage="Départ enregistré, mais le ticket photos n'a pas pu être envoyé.";
    try{
     const photos=incomingPhotos;
     
-    const channel=await resolveVehicleChannel(token,"machine",["machines","camions"],true);
+    const channel=await resolveVehicleChannel(token,"machine",["machines","camions"],true,r.agency_code||profile.agency_code);
     const files=photos.map((photo:string,index:number)=>({name:"camion-"+r.truck_number.replace(/[^a-z0-9_-]/gi,"_")+"-"+(index+1)+".jpg",bytes:decodePhoto(photo),type:"image/jpeg"}));
     await postDiscordFiles(token,channel,"**"+r.truck_number+"**",files);photosStatus="sent";photosMessage="";
    }catch(e){console.error("Photos départ camion",e);photosMessage=e?.message||photosMessage;}
@@ -112,7 +113,7 @@ Deno.serve(async(req)=>{
    if(error)throw error;if(!r)return reply({error:"Départ ouvert introuvable ou retour déjà enregistré."},409);
    let photosStatus="error",photosMessage="Retour enregistré, mais les photos n'ont pas pu être envoyées.";
    try{const channel=await resolveVehicleChannel(token,"machine",["machines","camions"],true);const files=incomingPhotos.map((photo:string,index:number)=>({name:"camion-retour-"+r.truck_number.replace(/[^a-z0-9_-]/gi,"_")+"-"+(index+1)+".jpg",bytes:decodePhoto(photo),type:"image/jpeg"}));await postDiscordFiles(token,channel,"**"+r.truck_number+"**",files);photosStatus="sent";photosMessage="";}catch(e){console.error("Photos retour camion",e);photosMessage=e?.message||photosMessage;}
-   if(incident){const {error:incErr}=await db.from("incident_reports").insert({contact_phone:phone,machine:r.truck_number,zone,description,created_by:user.id});if(incErr){await db.from("vehicle_records").update({status:"open",returned_at:null,returned_by:null,return_odometer:null,return_fuel:null,return_billable_liters:null,return_incident:false,return_incident_description:null,return_signature_data:null}).eq("id",r.id);throw incErr;}}
+   if(incident){const {error:incErr}=await db.from("incident_reports").insert({contact_phone:phone,machine:r.truck_number,zone,description,created_by:user.id,agency_code:r.agency_code||profile.agency_code});if(incErr){await db.from("vehicle_records").update({status:"open",returned_at:null,returned_by:null,return_odometer:null,return_fuel:null,return_billable_liters:null,return_incident:false,return_incident_description:null,return_signature_data:null}).eq("id",r.id);throw incErr;}}
    let pdfStatus="error",pdfMessage="Retour enregistré, mais la fiche PDF finale n'a pas pu être jointe.";try{const path=await attachPdf(db,r,"return",token);await db.from("vehicle_records").update({final_pdf_path:path}).eq("id",r.id);pdfStatus="sent";pdfMessage="";}catch(e){console.error("PDF retour camion",e);}
    return reply({success:true,record:r,pdf_status:pdfStatus,pdf_message:pdfMessage,photos_status:photosStatus,photos_message:photosMessage});
   }
