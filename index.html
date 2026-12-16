@@ -63,15 +63,15 @@
       <button class="link vehicleHomeBack" type="button">← Accueil</button>
       <div class="welcome"><span class="eyebrow">VÉHICULE UTILITAIRE</span><h1>Départs en attente</h1></div>
       <section class="panel"><div id="vehiclePendingList" class="history">Chargement…</div></section>
-      <section id="vehicleStartPhotos" class="panel hidden">
-        <h2 id="vehiclePhotoTitle">Photos du camion</h2>
+      <section id="vehicleStartPhotos" class="camera panel hidden">
+        <div class="section-head"><h2 id="vehiclePhotoTitle">Photos du camion</h2><span class="pill">Camion</span></div>
         <p class="muted">Prends les photos du camion avant de renseigner le départ.</p>
-        <video id="vehiclePhotoVideo" autoplay playsinline muted style="width:100%;max-height:360px;border-radius:12px;background:#111"></video>
-        <div class="actions"><button id="vehiclePhotoStart" class="secondary" type="button">Activer la caméra</button><button id="vehiclePhotoCapture" class="secondary" type="button" disabled>Prendre une photo</button></div>
-        <p id="vehiclePhotoCount" class="muted">Aucune photo</p>
+        <video id="vehiclePhotoVideo" autoplay playsinline muted></video>
+        <div class="camera-actions"><button id="vehiclePhotoStart" class="secondary" type="button">Activer la caméra</button><button id="vehiclePhotoCapture" class="shutter" type="button" aria-label="Prendre une photo" title="Prendre une photo" disabled><span></span></button></div>
+        <p id="vehiclePhotoCount" class="hint">Aucune photo</p>
         <div id="vehiclePhotoList" class="photo-row"></div>
-        <p id="vehiclePhotoMessage" class="error"></p>
-        <button id="vehiclePhotoContinue" class="validate" type="button">Continuer vers les informations</button>
+        <p id="vehiclePhotoMessage" class="error" role="status"></p>
+        <button id="vehiclePhotoContinue" class="primary validate" type="button">Continuer vers les informations</button>
       </section>
       <section id="vehicleStartForm" class="panel hidden">
         <h2 id="vehicleStartTitle">Départ camion</h2>
@@ -88,15 +88,15 @@
       <button class="link vehicleHomeBack" type="button">← Accueil</button>
       <div class="welcome"><span class="eyebrow">VÉHICULE UTILITAIRE</span><h1>Retours camion</h1></div>
       <section class="panel"><label for="vehicleReturnTruckNumber">Numéro du camion</label><input id="vehicleReturnTruckNumber" type="text" inputmode="text" maxlength="80" placeholder="Saisir le numéro du camion"><button id="vehicleFindReturn" class="secondary" type="button">Rechercher le départ</button><p id="vehicleFindReturnMessage" class="error" role="status"></p></section>
-      <section id="vehicleReturnPhotos" class="panel hidden">
-        <h2>Photos du camion au retour</h2>
+      <section id="vehicleReturnPhotos" class="camera panel hidden">
+        <div class="section-head"><h2>Photos du camion au retour</h2><span class="pill">Camion</span></div>
         <p class="muted">Prends les photos du camion avant de renseigner le retour.</p>
-        <video id="vehicleReturnPhotoVideo" autoplay playsinline muted style="width:100%;max-height:360px;border-radius:12px;background:#111"></video>
-        <div class="actions"><button id="vehicleReturnPhotoStart" class="secondary" type="button">Activer la caméra</button><button id="vehicleReturnPhotoCapture" class="secondary" type="button" disabled>Prendre une photo</button></div>
-        <p id="vehicleReturnPhotoCount" class="muted">Aucune photo</p>
+        <video id="vehicleReturnPhotoVideo" autoplay playsinline muted></video>
+        <div class="camera-actions"><button id="vehicleReturnPhotoStart" class="secondary" type="button">Activer la caméra</button><button id="vehicleReturnPhotoCapture" class="shutter" type="button" aria-label="Prendre une photo" title="Prendre une photo" disabled><span></span></button></div>
+        <p id="vehicleReturnPhotoCount" class="hint">Aucune photo</p>
         <div id="vehicleReturnPhotoList" class="photo-row"></div>
-        <p id="vehicleReturnPhotoMessage" class="error"></p>
-        <button id="vehicleReturnPhotoContinue" class="validate" type="button">Continuer vers les informations</button>
+        <p id="vehicleReturnPhotoMessage" class="error" role="status"></p>
+        <button id="vehicleReturnPhotoContinue" class="primary validate" type="button">Continuer vers les informations</button>
       </section>
       <section id="vehicleReturnForm" class="panel hidden">
         <h2>Retour camion</h2><p id="vehicleReturnInfo" class="muted"></p>
