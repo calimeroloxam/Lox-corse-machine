@@ -150,7 +150,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: profile, error: profileError } = await admin
       .from("profiles")
-      .select("display_name,email")
+      .select("display_name,email,agency_code")
       .eq("user_id", user.id)
       .single();
 
@@ -342,6 +342,7 @@ Deno.serve(async (req: Request) => {
         type: body.type,
         movement_category: movementCategory,
         created_by: user.id,
+        agency_code: profile.agency_code,
         status: "processing",
       })
       .select("id")
@@ -443,6 +444,7 @@ Deno.serve(async (req: Request) => {
             : null,
           linked_departure_id: linkedDepartureId,
           created_by: user.id,
+          agency_code: profile.agency_code,
           batch_id: batchId,
         })
         .select("id")
@@ -500,7 +502,7 @@ Deno.serve(async (req: Request) => {
       if (isIncident) {
         const { error: ticketError } = await admin
           .from("incident_tickets")
-          .insert({ operation_id: operation.id });
+          .insert({ operation_id: operation.id, agency_code: profile.agency_code });
 
         if (ticketError) {
           throw new HttpError(500, "Création du ticket incident impossible.");
@@ -511,6 +513,7 @@ Deno.serve(async (req: Request) => {
         .from("notification_jobs")
         .insert({
           operation_id: operation.id,
+          agency_code: profile.agency_code,
           channel: "discord",
           status: "pending",
         });
@@ -523,7 +526,7 @@ Deno.serve(async (req: Request) => {
       if (movementCategory === "transport" && i === 0) {
         const { error: transportJobError } = await admin
           .from("notification_jobs")
-          .insert({ operation_id: operation.id, channel: "transport", status: "pending" });
+          .insert({ operation_id: operation.id, agency_code: profile.agency_code, channel: "transport", status: "pending" });
         if (transportJobError) throw new HttpError(500, "Création du récapitulatif Transport impossible.");
       }
     }
