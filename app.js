@@ -162,7 +162,7 @@ $("incidentSave").addEventListener("click",async()=>{
  if(!description||description.length>4000){message.textContent="Décris l'incident (4 000 caractères maximum).";return;}
  button.disabled=true;button.textContent="Enregistrement…";
  try{
-  const {error}=await db.from("incident_reports").insert({contact_phone,machine,zone,description,created_by:user.id});
+  const {error}=await db.from("incident_reports").insert({contact_phone,machine,zone,description,created_by:user.id,agency_code:profile.agency_code});
   if(error)throw error;
   notify("Incident enregistré.");show("home");updateIncidentBadge();
  }catch(error){message.textContent="Enregistrement impossible : "+(error.message||"erreur inconnue");}
