@@ -126,24 +126,9 @@ Deno.serve(async (req: Request) => {
     const { data: request, error } = await admin.from("vehicle_departure_requests").insert({
       contract_number: contract, customer_name: customer, truck_number: truck, status: "pending",
       created_by_discord_id: actorId, created_by_discord_name: String(interaction.member?.user?.global_name || interaction.member?.user?.username || interaction.user?.username || "Discord"),
-      discord_channel_id: interaction.channel_id
+      discord_channel_id: null
     }).select("*").single();
     if (error || !request) { console.error("vehicle request insert", error); return ephemeral("Impossible d'enregistrer la demande. Préviens le responsable."); }
-    const messageResponse = await fetch("https://discord.com/api/v10/channels/" + interaction.channel_id + "/messages", {
-      method: "POST", headers: { Authorization: "Bot " + token, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        content: "🚚 **Demande de départ camion**\n**Camion :** " + truck + "\n**Contrat :** " + contract + "\n**Client :** " + customer + "\n**Statut :** En attente dans l'application.",
-        allowed_mentions: { parse: [] },
-        components: [{ type: 1, components: [
-          { type: 2, style: 4, label: "Annuler le départ", custom_id: "vehicle_request_cancel_confirm:" + request.id },
-          { type: 2, style: 2, label: "Modifier le camion", custom_id: "vehicle_request_edit:" + request.id }
-        ] }]
-      })
-    });
-    if (messageResponse.ok) {
-      const msg = await messageResponse.json();
-      await admin.from("vehicle_departure_requests").update({ discord_message_id: msg.id }).eq("id", request.id);
-    }
     return ephemeral("Demande de départ créée. Elle est visible dans l'application des techniciens.");
   }
   if ((interaction.type === 3 && action === "vehicle_request_edit" && isUuid(id)) ||
