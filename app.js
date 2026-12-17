@@ -20,8 +20,9 @@ async function boot(){
  const cfg=config();
  if(!cfg){show("config");return}
  if(!window.supabase){show("config");notify("La bibliothèque Supabase n'a pas chargé.");return}
- db=window.supabase.createClient(cfg.url,cfg.key);
- const {data:{session}}=await db.auth.getSession();
+ db=window.supabase.createClient(cfg.url,cfg.key,{auth:{storage:window.localStorage,storageKey:"sb_hkudjkzhrhjgkuioasjr_auth_token",persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ const {data:{session},error:sessionError}=await db.auth.getSession();
+ if(sessionError)throw new Error("Restauration de la session impossible : "+sessionError.message);
  if(!session){show("login");return}
  user=session.user;
  await enterHome();
