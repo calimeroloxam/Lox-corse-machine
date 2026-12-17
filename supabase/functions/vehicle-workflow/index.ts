@@ -41,7 +41,8 @@ async function buildPdf(db:any,r:any,phase:string){
  // Coordonnées recalées sur la maquette V2 validée (A4 : 595,2 × 841,68 pt).
  draw(r.contract_number,103,804,8.5,true);
  draw(r.customer_name,103,785,8.5,false);
- page.drawRectangle({x:480,y:729,width:90,height:30,color:rgb(1,1,1)});\n draw(r.truck_number,490,737,16,true,rgb(.9,.08,.1),90);
+ page.drawRectangle({x:480,y:729,width:90,height:30,color:rgb(1,1,1)});
+ draw(r.truck_number,490,737,16,true,rgb(.9,.08,.1),90);
  const {data:departureOperator}=await db.from("profiles").select("display_name").eq("user_id",r.departure_by).maybeSingle();
  draw(r.registration,44,654,8.5,true);
  draw(frDate(r.departure_at),174,654,7);
