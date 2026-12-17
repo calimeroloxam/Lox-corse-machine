@@ -136,3 +136,5 @@ html, body, body *{touch-action:pan-x pan-y;}
 #vehicleStartPhotos .camera-actions .shutter span,#vehicleReturnPhotos .camera-actions .shutter span{display:block;width:25px;height:25px;border-radius:50%;background:#fff}
 #vehicleStartPhotos .camera-actions .shutter:disabled,#vehicleReturnPhotos .camera-actions .shutter:disabled{opacity:.35}
 @media(max-width:440px){#vehicleStartPhotos.camera video,#vehicleReturnPhotos.camera video{min-height:190px}}
+
+.vehicle-checklist{border:1px solid #d5dde5;border-radius:12px;padding:8px 12px;margin:14px 0}.vehicle-checklist legend{font-size:13px;font-weight:800;padding:0 5px}.vehicle-checklist .inline-check{display:flex;align-items:center;gap:10px;margin:9px 0;font-weight:600}.vehicle-checklist input[type=checkbox],.inline-check input[type=checkbox]{display:inline-block;width:20px;height:20px;min-width:20px;margin:0;accent-color:#172d43}
