@@ -102,12 +102,12 @@ function selectVehicleRequest(id){
  vehicleRequestSelected=vehiclePending.find(r=>r.id===id);if(!vehicleRequestSelected)return;
  $("vehicleStartTitle").textContent="Départ camion "+vehicleRequestSelected.truck_number;
  $("vehicleStartInfo").textContent="Contrat "+vehicleRequestSelected.contract_number+" · "+vehicleRequestSelected.customer_name;
- $("vehicleRegistration").value=vehicleRequestSelected.known_registration||"";$("vehicleDepartureOdo").value="";$("vehicleDepartureFuel").value="1";$("vehicleDepartureFuelLabel").textContent="Plein";$("vehicleDepartureObservation").value="";$("vehicleStartMessage").textContent="";
+ for(let i=0;i<5;i++)$("vehicleDepartureCheck"+i).checked=false;$("vehicleRegistration").value=vehicleRequestSelected.known_registration||"";$("vehicleDepartureOdo").value="";$("vehicleDepartureFuel").value="1";$("vehicleDepartureFuelLabel").textContent="Plein";$("vehicleDepartureObservation").value="";$("vehicleStartMessage").textContent="";
  $("vehicleStartForm").classList.add("hidden");$("vehicleStartPhotos").classList.remove("hidden");vehicleDeparturePhotos.forEach(p=>URL.revokeObjectURL(p.url));vehicleDeparturePhotos=[];$("vehiclePhotoList").innerHTML="";$("vehiclePhotoCount").textContent="Aucune photo";$("vehiclePhotoMessage").textContent="";startVehiclePhotoCamera(true);
 }
 function selectVehicleRecord(record){
  vehicleRecordSelected=record;if(!vehicleRecordSelected)return;
- $("vehicleReturnInfo").textContent="Camion "+vehicleRecordSelected.truck_number+" · "+vehicleRecordSelected.registration+" · Départ "+new Date(vehicleRecordSelected.departure_at).toLocaleString("fr-FR");
+ for(let i=0;i<5;i++)$("vehicleReturnCheck"+i).checked=false;$("vehicleReturnInfo").textContent="Camion "+vehicleRecordSelected.truck_number+" · "+vehicleRecordSelected.registration+" · Départ "+new Date(vehicleRecordSelected.departure_at).toLocaleString("fr-FR");
  $("vehicleReturnOdo").value="";$("vehicleReturnFuel").value="1";$("vehicleReturnFuelLabel").textContent="Plein";$("vehicleBillableLiters").value="0";$("vehicleReturnObservation").value="";$("vehicleReturnIncident").checked=false;$("vehicleReturnIncidentDescription").value="";$("vehicleReturnIncidentPhone").value="";$("vehicleReturnIncidentZone").value="";$("vehicleReturnIncidentWrap").classList.add("hidden");$("vehicleReturnMessage").textContent="";
  $("vehicleReturnForm").classList.add("hidden");$("vehicleReturnPhotos").classList.remove("hidden");vehicleReturnPhotos.forEach(p=>URL.revokeObjectURL(p.url));vehicleReturnPhotos=[];$("vehicleReturnPhotoList").innerHTML="";$("vehicleReturnPhotoCount").textContent="Aucune photo";$("vehicleReturnPhotoMessage").textContent="";startVehicleReturnPhotoCamera(true);
 }
