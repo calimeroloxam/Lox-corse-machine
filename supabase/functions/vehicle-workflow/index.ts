@@ -51,7 +51,7 @@ async function buildPdf(db:any,r:any,phase:string){
  draw(frTime(r.departure_at),265,654,7);
  draw(r.departure_odometer,44,626,8.5,true);
  fuelMark(Number(r.departure_fuel),260);
- draw("VOIR PHOTOS",132,435,10,true);
+ draw("VOIR PHOTOS",132,492,10,true);
  checklist(r.departure_checklist,468);
  if(r.departure_observation)draw(r.departure_observation,44,270,7,false,rgb(.08,.08,.08),500);
  draw(departureOperator?.display_name||"",50,184,8,true);
