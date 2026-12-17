@@ -35,20 +35,34 @@ async function buildPdf(db:any,r:any,phase:string){
  const {data:blob,error}=await db.storage.from("vehicle-documents").download("template/fiche-controle.pdf");
  if(error||!blob)throw new Error("Modèle PDF absent : importe la fiche originale depuis l'administration.");
  const pdf=await PDFDocument.load(await blob.arrayBuffer()),page=pdf.getPages()[0],font=await pdf.embedFont(StandardFonts.Helvetica),bold=await pdf.embedFont(StandardFonts.HelveticaBold);
- const draw=(s:any,x:number,y:number,size=8,b=false)=>{if(s!==null&&s!==undefined&&String(s)!=="")page.drawText(String(s).slice(0,100),{x,y,size,font:b?bold:font,color:rgb(.08,.08,.08),maxWidth:210});};
- // Superposition sur le scan original (page A4, points PDF).
- draw(r.contract_number,105,799,9,true);draw(r.customer_name,105,781,9);
- const {data:operator}=await db.from("profiles").select("display_name").eq("user_id",r.departure_by).maybeSingle();draw(operator?.display_name||"",365,705,8);draw(r.registration,48,642,9,true);
- draw(frDate(r.departure_at),180,650,7);draw(frTime(r.departure_at),257,650,7);
- draw(r.departure_odometer,55,628,9,true);
- const fuelMark=(value:number,cx:number)=>{const angle=Math.PI*(1-Math.max(0,Math.min(1,value)));page.drawCircle({x:cx+25*Math.cos(angle),y:607+25*Math.sin(angle),size:3,color:rgb(.9,.08,.1)});};fuelMark(Number(r.departure_fuel),261);
- if(r.departure_observation)draw("Départ : "+r.departure_observation,48,270,7);
- if(r.departure_signature_data){try{const b64=String(r.departure_signature_data).split(",").pop();const sig=await pdf.embedPng(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)));page.drawImage(sig,{x:170,y:185,width:115,height:42});}catch(e){console.warn("signature départ non intégrée",e);}}
+ const draw=(s:any,x:number,y:number,size=8,b=false,color=rgb(.08,.08,.08),maxWidth=210)=>{if(s!==null&&s!==undefined&&String(s)!=="")page.drawText(String(s).slice(0,160),{x,y,size,font:b?bold:font,color,maxWidth});};
+ const fuelMark=(value:number,cx:number)=>{const v=Math.max(0,Math.min(1,Number(value)||0)),angle=Math.PI*(1-v),pivot={x:cx,y:603},tip={x:cx+22*Math.cos(angle),y:603+22*Math.sin(angle)};page.drawLine({start:pivot,end:tip,thickness:2.2,color:rgb(.9,.08,.1)});};
+ const checklist=(values:any,cx:number)=>{const arr=Array.isArray(values)?values:[];const ys=[371,357,344,330,316];ys.forEach((y,i)=>{if(arr[i]===true)draw("X",cx-3,y,8,true);});};
+ // Coordonnées recalées sur la maquette V2 validée (A4 : 595,2 × 841,68 pt).
+ draw(r.contract_number,103,804,8.5,true);
+ draw(r.customer_name,103,785,8.5,false);
+ draw(r.truck_number,490,737,16,true,rgb(.9,.08,.1),90);
+ const {data:departureOperator}=await db.from("profiles").select("display_name").eq("user_id",r.departure_by).maybeSingle();
+ draw(r.registration,44,654,8.5,true);
+ draw(frDate(r.departure_at),174,654,7);
+ draw(frTime(r.departure_at),265,654,7);
+ draw(r.departure_odometer,44,626,8.5,true);
+ fuelMark(Number(r.departure_fuel),260);
+ draw("VOIR PHOTOS",132,435,10,true);
+ checklist(r.departure_checklist,468);
+ if(r.departure_observation)draw(r.departure_observation,44,270,7,false,rgb(.08,.08,.08),500);
+ draw(departureOperator?.display_name||"",50,184,8,true);
+ if(r.departure_signature_data){try{const b64=String(r.departure_signature_data).split(",").pop();const sig=await pdf.embedPng(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)));page.drawImage(sig,{x:183,y:187,width:53,height:25});}catch(e){console.warn("signature départ non intégrée",e);}}
  if(phase==="return"){
-  draw(frDate(r.returned_at),372,650,7);draw(frTime(r.returned_at),480,650,7);
-  draw(r.return_odometer,372,628,9,true);fuelMark(Number(r.return_fuel),483);
-  if(r.return_observation)draw("Retour : "+String(r.return_observation||"")+(Number(r.return_billable_liters)>0?" · "+String(r.return_billable_liters)+" L à facturer":""),48,255,7);
-  if(r.return_signature_data){try{const b64=String(r.return_signature_data).split(",").pop();const sig=await pdf.embedPng(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)));page.drawImage(sig,{x:430,y:185,width:115,height:42});}catch(e){console.warn("signature retour non intégrée",e);}}
+  draw(frDate(r.returned_at),431,654,7);
+  draw(frTime(r.returned_at),494,654,7);
+  draw(r.return_odometer,369,639,8.5,true);
+  fuelMark(Number(r.return_fuel),509);
+  checklist(r.return_checklist,522);
+  if(r.return_observation)draw(r.return_observation,205,270,7,false,rgb(.08,.08,.08),180);
+  const {data:returnOperator}=await db.from("profiles").select("display_name").eq("user_id",r.returned_by).maybeSingle();
+  draw(returnOperator?.display_name||"",314,184,8,true);
+  if(r.return_signature_data){try{const b64=String(r.return_signature_data).split(",").pop();const sig=await pdf.embedPng(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)));page.drawImage(sig,{x:449,y:187,width:53,height:25});}catch(e){console.warn("signature retour non intégrée",e);}}
  }
  return new Uint8Array(await pdf.save());
 }
@@ -87,7 +101,7 @@ Deno.serve(async(req)=>{
    const {data:q,error:qe}=await db.from("vehicle_departure_requests").select("*").eq("id",id).eq("status","pending").maybeSingle();if(qe)throw qe;if(!q)return reply({error:"Demande déjà prise ou annulée."},409);
    let reg=plate;if(!reg){const {data:last,error}=await db.from("vehicle_records").select("registration").ilike("truck_number",q.truck_number).order("departure_at",{ascending:false}).limit(1).maybeSingle();if(error)throw error;reg=last?.registration||"";}if(!reg)return reply({error:"L'immatriculation est obligatoire pour la première utilisation."},400);
    const {data:claimed,error:ce}=await db.from("vehicle_departure_requests").update({status:"started",started_at:new Date().toISOString(),started_by:user.id,updated_at:new Date().toISOString()}).eq("id",id).eq("status","pending").select("id").maybeSingle();if(ce)throw ce;if(!claimed)return reply({error:"Demande déjà prise par un autre technicien."},409);
-   const {data:r,error:ie}=await db.from("vehicle_records").insert({request_id:id,contract_number:q.contract_number,customer_name:q.customer_name,truck_number:q.truck_number,registration:reg,departure_odometer:odo,departure_fuel:fuel,departure_observation:String(b.observation||"").slice(0,2000),departure_signature_data:b.signature||null,departure_by:user.id,discord_channel_id:null,discord_message_id:null}).select("*").single();
+   const {data:r,error:ie}=await db.from("vehicle_records").insert({request_id:id,contract_number:q.contract_number,customer_name:q.customer_name,truck_number:q.truck_number,registration:reg,departure_odometer:odo,departure_fuel:fuel,departure_observation:String(b.observation||"").slice(0,2000),departure_checklist:Array.isArray(b.departure_checklist)&&b.departure_checklist.length===5?b.departure_checklist.map((v:any)=>v===true):[false,false,false,false,false],departure_signature_data:b.signature||null,departure_by:user.id,discord_channel_id:null,discord_message_id:null}).select("*").single();
    if(ie){await db.from("vehicle_departure_requests").update({status:"pending",started_at:null,started_by:null}).eq("id",id);if(ie.code==="23505")return reply({error:"Un départ est déjà ouvert pour ce camion."},409);throw ie;}
 
    let photosStatus="error",photosMessage="Départ enregistré, mais le ticket photos n'a pas pu être envoyé.";
@@ -108,7 +122,7 @@ Deno.serve(async(req)=>{
    const incomingPhotos=Array.isArray(b.photos)?b.photos:[];if(!incomingPhotos.length||incomingPhotos.length>10||incomingPhotos.some((p:any)=>typeof p!=="string")||incomingPhotos.reduce((n:number,p:string)=>n+p.length,0)>5_000_000)return reply({error:"Ajoute entre 1 et 10 photos du camion au retour."},400);
    if(incident&&(!description||phone.length<3||phone.length>40||!zone||zone.length>160))return reply({success:false,error:"Pour l'incident, téléphone valide, zone et description sont obligatoires."});
    const {data:current,error:currentError}=await db.from("vehicle_records").select("departure_odometer").eq("id",id).eq("status","open").maybeSingle();if(currentError)throw currentError;if(!current)return reply({error:"Départ ouvert introuvable ou retour déjà enregistré."},409);if(odo<Number(current.departure_odometer))return reply({error:"Le kilométrage de retour ne peut pas être inférieur au kilométrage de départ ("+current.departure_odometer+" km)."},400);
-   const {data:r,error}=await db.from("vehicle_records").update({return_odometer:odo,return_fuel:fuel,return_billable_liters:litres,return_observation:String(b.observation||"").slice(0,2000),return_incident:incident,return_incident_description:description||null,return_signature_data:b.signature||null,returned_at:new Date().toISOString(),returned_by:user.id,status:"returned",updated_at:new Date().toISOString()}).eq("id",id).eq("status","open").select("*").maybeSingle();
+   const {data:r,error}=await db.from("vehicle_records").update({return_odometer:odo,return_fuel:fuel,return_billable_liters:litres,return_observation:String(b.observation||"").slice(0,2000),return_checklist:Array.isArray(b.return_checklist)&&b.return_checklist.length===5?b.return_checklist.map((v:any)=>v===true):[false,false,false,false,false],return_incident:incident,return_incident_description:description||null,return_signature_data:b.signature||null,returned_at:new Date().toISOString(),returned_by:user.id,status:"returned",updated_at:new Date().toISOString()}).eq("id",id).eq("status","open").select("*").maybeSingle();
    if(error)throw error;if(!r)return reply({error:"Départ ouvert introuvable ou retour déjà enregistré."},409);
    let photosStatus="error",photosMessage="Retour enregistré, mais les photos n'ont pas pu être envoyées.";
    try{const channel=await resolveVehicleChannel(token,"machine",["machines","camions"],true);const files=incomingPhotos.map((photo:string,index:number)=>({name:"camion-retour-"+r.truck_number.replace(/[^a-z0-9_-]/gi,"_")+"-"+(index+1)+".jpg",bytes:decodePhoto(photo),type:"image/jpeg"}));await postDiscordFiles(token,channel,"**"+r.truck_number+"**",files);photosStatus="sent";photosMessage="";}catch(e){console.error("Photos retour camion",e);photosMessage=e?.message||photosMessage;}
