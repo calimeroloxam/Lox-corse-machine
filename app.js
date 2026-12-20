@@ -80,6 +80,34 @@ async function enterHome(){
 }
 
 let vehiclePending=[],vehicleOpen=[],vehicleRequestSelected=null,vehicleRecordSelected=null,vehiclePhotoStream=null,vehicleDeparturePhotos=[],vehicleReturnPhotoStream=null,vehicleReturnPhotos=[];
+
+const WIDE_CAMERA_LABEL=/ultra.?wide|ultra.?grand|grand.?angle|wide.?angle|0[,.]5\\s*x|0[,.]5x/i;
+async function openRearCamera(mode="normal"){
+ if(mode!=="wide")return await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+ const devices=await navigator.mediaDevices.enumerateDevices();
+ const wideDevice=devices.find(d=>d.kind==="videoinput"&&WIDE_CAMERA_LABEL.test(d.label||""));
+ if(wideDevice)return await navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:wideDevice.deviceId}},audio:false});
+ const fallback=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+ const track=fallback.getVideoTracks()[0],zoom=track.getCapabilities?.().zoom;
+ if(zoom&&zoom.min<=0.5&&zoom.max>=0.5){
+  try{await track.applyConstraints({advanced:[{zoom:0.5}]});return fallback;}
+  catch(e){fallback.getTracks().forEach(t=>t.stop());throw new Error("Le mode 0,5× n’a pas pu être activé sur cet appareil.");}
+ }
+ fallback.getTracks().forEach(t=>t.stop());
+ throw new Error("Le véritable objectif 0,5× n’est pas accessible depuis ce téléphone ou son navigateur.");
+}
+async function cameraHasWide(stream){
+ const zoom=stream?.getVideoTracks?.()[0]?.getCapabilities?.().zoom;
+ if(zoom&&zoom.min<=0.5&&zoom.max>=0.5)return true;
+ try{return (await navigator.mediaDevices.enumerateDevices()).some(d=>d.kind==="videoinput"&&WIDE_CAMERA_LABEL.test(d.label||""));}
+ catch{return false;}
+}
+function updateLensPicker(id,available,mode="normal"){
+ const picker=$(id);if(!picker)return;
+ picker.querySelectorAll("[data-lens]").forEach(b=>{b.classList.toggle("selected",b.dataset.lens===mode);b.disabled=b.dataset.lens==="wide"&&!available;});
+ const help=picker.querySelector(".lens-help");if(help)help.textContent=available?"Objectif sélectionné pour les prochaines photos.":"Le 0,5× n’est pas proposé par ce téléphone ou son navigateur.";
+}
+
 function initSignaturePad(id){const canvas=$(id),ctx=canvas.getContext("2d");ctx.strokeStyle="#172d43";ctx.lineWidth=4;ctx.lineCap="round";ctx.lineJoin="round";let drawing=false;const point=e=>{const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height}};canvas.addEventListener("pointerdown",e=>{drawing=true;canvas.setPointerCapture(e.pointerId);const p=point(e);ctx.beginPath();ctx.moveTo(p.x,p.y)});canvas.addEventListener("pointermove",e=>{if(!drawing)return;const p=point(e);ctx.lineTo(p.x,p.y);ctx.stroke()});const stop=()=>drawing=false;canvas.addEventListener("pointerup",stop);canvas.addEventListener("pointercancel",stop);return {clear(){ctx.clearRect(0,0,canvas.width,canvas.height)},value(){return canvas.toDataURL("image/png")}};}
 const vehicleDeparturePad=initSignaturePad("vehicleDepartureSignature"),vehicleReturnPad=initSignaturePad("vehicleReturnSignature");
 function readVehicleChecklist(phase){return Array.from({length:5},(_,i)=>$(phase==="departure"?"vehicleDepartureCheck"+i:"vehicleReturnCheck"+i).checked);}
@@ -112,12 +140,14 @@ function selectVehicleRecord(record){
  $("vehicleReturnForm").classList.add("hidden");$("vehicleReturnPhotos").classList.remove("hidden");vehicleReturnPhotos.forEach(p=>URL.revokeObjectURL(p.url));vehicleReturnPhotos=[];$("vehicleReturnPhotoList").innerHTML="";$("vehicleReturnPhotoCount").textContent="Aucune photo";$("vehicleReturnPhotoMessage").textContent="";startVehicleReturnPhotoCamera(true);
 }
 function stopVehiclePhotoCamera(){if(vehiclePhotoStream){vehiclePhotoStream.getTracks().forEach(t=>t.stop());vehiclePhotoStream=null;}$("vehiclePhotoVideo").srcObject=null;$("vehiclePhotoCapture").disabled=true;$("vehiclePhotoStart").classList.remove("hidden");}
-async function startVehiclePhotoCamera(automatic=false){try{if(!navigator.mediaDevices?.getUserMedia)throw new Error("Caméra indisponible sur cet appareil.");if(vehiclePhotoStream)stopVehiclePhotoCamera();vehiclePhotoStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});$("vehiclePhotoVideo").srcObject=vehiclePhotoStream;await $("vehiclePhotoVideo").play();$("vehiclePhotoCapture").disabled=false;$("vehiclePhotoStart").classList.add("hidden");$("vehiclePhotoMessage").textContent="";}catch(e){$("vehiclePhotoMessage").textContent="Autorisation caméra nécessaire : "+(e.message||"impossible d’ouvrir la caméra.");if(!automatic)notify("Caméra camion : "+(e.message||"indisponible"));}}
+async function startVehiclePhotoCamera(automatic=false,mode="normal"){try{if(!navigator.mediaDevices?.getUserMedia)throw new Error("Caméra indisponible sur cet appareil.");if(vehiclePhotoStream)stopVehiclePhotoCamera();vehiclePhotoStream=await openRearCamera(mode);$("vehiclePhotoVideo").srcObject=vehiclePhotoStream;await $("vehiclePhotoVideo").play();$("vehiclePhotoCapture").disabled=false;$("vehiclePhotoStart").classList.add("hidden");$("vehiclePhotoMessage").textContent="";updateLensPicker("vehicleLensPicker",await cameraHasWide(vehiclePhotoStream),mode);}catch(e){$("vehiclePhotoMessage").textContent="Caméra : "+(e.message||"impossible d’ouvrir la caméra.");if(!automatic)notify("Caméra camion : "+(e.message||"indisponible"));}}
 function renderVehiclePhotos(){ $("vehiclePhotoCount").textContent=vehicleDeparturePhotos.length+" photo(s) prise(s).";$("vehiclePhotoList").innerHTML=vehicleDeparturePhotos.map((p,i)=>'<div class="photo"><img src="'+p.url+'" alt="Photo camion '+(i+1)+'"><button type="button" data-vphoto-remove="'+i+'" aria-label="Supprimer la photo">×</button></div>').join("");$("vehiclePhotoList").querySelectorAll("[data-vphoto-remove]").forEach(b=>b.addEventListener("click",()=>{const p=vehicleDeparturePhotos.splice(Number(b.dataset.vphotoRemove),1)[0];URL.revokeObjectURL(p.url);renderVehiclePhotos();}));}
 function stopVehicleReturnPhotoCamera(){if(vehicleReturnPhotoStream){vehicleReturnPhotoStream.getTracks().forEach(t=>t.stop());vehicleReturnPhotoStream=null;}$("vehicleReturnPhotoVideo").srcObject=null;$("vehicleReturnPhotoCapture").disabled=true;$("vehicleReturnPhotoStart").classList.remove("hidden");}
-async function startVehicleReturnPhotoCamera(automatic=false){try{if(!navigator.mediaDevices?.getUserMedia)throw new Error("Caméra indisponible sur cet appareil.");if(vehicleReturnPhotoStream)stopVehicleReturnPhotoCamera();vehicleReturnPhotoStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});$("vehicleReturnPhotoVideo").srcObject=vehicleReturnPhotoStream;await $("vehicleReturnPhotoVideo").play();$("vehicleReturnPhotoCapture").disabled=false;$("vehicleReturnPhotoStart").classList.add("hidden");$("vehicleReturnPhotoMessage").textContent="";}catch(e){$("vehicleReturnPhotoMessage").textContent="Autorisation caméra nécessaire : "+(e.message||"impossible d’ouvrir la caméra.");if(!automatic)notify("Caméra retour camion : "+(e.message||"indisponible"));}}
+async function startVehicleReturnPhotoCamera(automatic=false,mode="normal"){try{if(!navigator.mediaDevices?.getUserMedia)throw new Error("Caméra indisponible sur cet appareil.");if(vehicleReturnPhotoStream)stopVehicleReturnPhotoCamera();vehicleReturnPhotoStream=await openRearCamera(mode);$("vehicleReturnPhotoVideo").srcObject=vehicleReturnPhotoStream;await $("vehicleReturnPhotoVideo").play();$("vehicleReturnPhotoCapture").disabled=false;$("vehicleReturnPhotoStart").classList.add("hidden");$("vehicleReturnPhotoMessage").textContent="";updateLensPicker("vehicleReturnLensPicker",await cameraHasWide(vehicleReturnPhotoStream),mode);}catch(e){$("vehicleReturnPhotoMessage").textContent="Caméra : "+(e.message||"impossible d’ouvrir la caméra.");if(!automatic)notify("Caméra retour camion : "+(e.message||"indisponible"));}}
 function renderVehicleReturnPhotos(){$("vehicleReturnPhotoCount").textContent=vehicleReturnPhotos.length+" photo(s) prise(s).";$("vehicleReturnPhotoList").innerHTML=vehicleReturnPhotos.map((p,i)=>'<div class="photo"><img src="'+p.url+'" alt="Photo retour camion '+(i+1)+'"><button type="button" data-vreturn-photo-remove="'+i+'" aria-label="Supprimer la photo">×</button></div>').join("");$("vehicleReturnPhotoList").querySelectorAll("[data-vreturn-photo-remove]").forEach(b=>b.addEventListener("click",()=>{const p=vehicleReturnPhotos.splice(Number(b.dataset.vreturnPhotoRemove),1)[0];URL.revokeObjectURL(p.url);renderVehicleReturnPhotos();}));}
 $("vehicleReturnPhotoStart").addEventListener("click",()=>startVehicleReturnPhotoCamera(false));
+$("vehicleLensPicker").querySelectorAll("[data-lens]").forEach(b=>b.addEventListener("click",()=>startVehiclePhotoCamera(false,b.dataset.lens)));
+$("vehicleReturnLensPicker").querySelectorAll("[data-lens]").forEach(b=>b.addEventListener("click",()=>startVehicleReturnPhotoCamera(false,b.dataset.lens)));
 $("vehicleReturnPhotoCapture").addEventListener("click",()=>{const video=$("vehicleReturnPhotoVideo");if(!video.videoWidth)return;const canvas=document.createElement("canvas"),scale=Math.min(1,1440/video.videoWidth);canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);canvas.getContext("2d").drawImage(video,0,0,canvas.width,canvas.height);canvas.toBlob(blob=>{if(!blob)return;vehicleReturnPhotos.push({blob,url:URL.createObjectURL(blob)});renderVehicleReturnPhotos();},"image/jpeg",.62);});
 $("vehicleReturnPhotoContinue").addEventListener("click",()=>{if(!vehicleReturnPhotos.length){$("vehicleReturnPhotoMessage").textContent="Prends au moins une photo du camion.";return;}stopVehicleReturnPhotoCamera();$("vehicleReturnPhotos").classList.add("hidden");$("vehicleReturnForm").classList.remove("hidden");});
 $("vehiclePhotoStart").addEventListener("click",()=>startVehiclePhotoCamera(false));
@@ -271,14 +301,15 @@ function renderForms(){
  $("machineForms").querySelectorAll("[data-remove]").forEach(el=>el.addEventListener("click",()=>{const [i,j]=el.dataset.remove.split(":").map(Number);URL.revokeObjectURL(forms[i].photos[j].url);forms[i].photos.splice(j,1);renderForms()}));
 }
 function updateCameraTarget(){$("cameraTarget").textContent="Machine "+(activeIndex+1)}
-async function startCamera(automatic=false){
+async function startCamera(automatic=false,mode="normal"){
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw new Error("Caméra indisponible sur cet appareil.");
   if(stream)stopCamera();
-  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+  stream=await openRearCamera(mode);
   $("video").srcObject=stream;await $("video").play();
   localStorage.setItem(CAMERA_READY_KEY,"1");
   $("cameraStart").classList.add("hidden");$("capture").disabled=false;
+  updateLensPicker("machineLensPicker",await cameraHasWide(stream),mode);
  }catch(e){
   localStorage.removeItem(CAMERA_READY_KEY);
   $("cameraStart").classList.remove("hidden");$("capture").disabled=true;
@@ -286,6 +317,7 @@ async function startCamera(automatic=false){
  }
 }
 $("cameraStart").addEventListener("click",()=>startCamera(false));
+$("machineLensPicker").querySelectorAll("[data-lens]").forEach(b=>b.addEventListener("click",()=>startCamera(false,b.dataset.lens)));
 $("capture").addEventListener("click",()=>{
  const video=$("video");if(!video.videoWidth){notify("Attends que la caméra soit prête.");return}
  const canvas=document.createElement("canvas"),scale=Math.min(1,1440/video.videoWidth);canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);canvas.getContext("2d").drawImage(video,0,0,canvas.width,canvas.height);
