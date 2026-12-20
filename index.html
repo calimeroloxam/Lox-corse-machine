@@ -67,6 +67,7 @@
         <div class="section-head"><h2 id="vehiclePhotoTitle">Photos du camion</h2><span class="pill">Camion</span></div>
         <p class="muted">Prends les photos du camion avant de renseigner le départ.</p>
         <video id="vehiclePhotoVideo" autoplay playsinline muted></video>
+        <div id="vehicleLensPicker" class="camera-lens-picker" aria-label="Choix de l’objectif"><button type="button" data-lens="normal" class="selected">1× Normal</button><button type="button" data-lens="wide" disabled>0,5× Grand-angle</button><span class="lens-help">Vérification des objectifs disponibles…</span></div>
         <div class="camera-actions"><button id="vehiclePhotoStart" class="secondary" type="button">Activer la caméra</button><button id="vehiclePhotoCapture" class="shutter" type="button" aria-label="Prendre une photo" title="Prendre une photo" disabled><span></span></button></div>
         <p id="vehiclePhotoCount" class="hint">Aucune photo</p>
         <div id="vehiclePhotoList" class="photo-row"></div>
@@ -92,6 +93,7 @@
         <div class="section-head"><h2>Photos du camion au retour</h2><span class="pill">Camion</span></div>
         <p class="muted">Prends les photos du camion avant de renseigner le retour.</p>
         <video id="vehicleReturnPhotoVideo" autoplay playsinline muted></video>
+        <div id="vehicleReturnLensPicker" class="camera-lens-picker" aria-label="Choix de l’objectif"><button type="button" data-lens="normal" class="selected">1× Normal</button><button type="button" data-lens="wide" disabled>0,5× Grand-angle</button><span class="lens-help">Vérification des objectifs disponibles…</span></div>
         <div class="camera-actions"><button id="vehicleReturnPhotoStart" class="secondary" type="button">Activer la caméra</button><button id="vehicleReturnPhotoCapture" class="shutter" type="button" aria-label="Prendre une photo" title="Prendre une photo" disabled><span></span></button></div>
         <p id="vehicleReturnPhotoCount" class="hint">Aucune photo</p>
         <div id="vehicleReturnPhotoList" class="photo-row"></div>
@@ -158,6 +160,7 @@
         <section class="camera panel">
           <div class="section-head"><h2>Photos de la machine</h2><span id="cameraTarget" class="pill">Machine 1</span></div>
           <video id="video" autoplay playsinline muted></video>
+          <div id="machineLensPicker" class="camera-lens-picker" aria-label="Choix de l’objectif"><button type="button" data-lens="normal" class="selected">1× Normal</button><button type="button" data-lens="wide" disabled>0,5× Grand-angle</button><span class="lens-help">Vérification des objectifs disponibles…</span></div>
           <div class="camera-actions"><button id="cameraStart" class="secondary">Autoriser la caméra</button><button id="capture" class="shutter" aria-label="Prendre une photo" title="Prendre une photo" disabled><span></span></button></div>
           <p id="photoCount" class="hint">Aucune photo prise pour cette machine.</p>
         </section>
@@ -186,6 +189,6 @@
   </main>
   <div id="toast" class="toast hidden" role="status"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
- <script src="./app.js?v=20261214incidentphone1"></script>
+ <script src="./app.js?v=20261220wideangle1"></script>
 </body>
 </html>
