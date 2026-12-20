@@ -81,7 +81,7 @@ async function enterHome(){
 
 let vehiclePending=[],vehicleOpen=[],vehicleRequestSelected=null,vehicleRecordSelected=null,vehiclePhotoStream=null,vehicleDeparturePhotos=[],vehicleReturnPhotoStream=null,vehicleReturnPhotos=[];
 
-const WIDE_CAMERA_LABEL=/ultra.?wide|ultra.?grand|grand.?angle|wide.?angle|0[,.]5\\s*x|0[,.]5x/i;
+const WIDE_CAMERA_LABEL=/ultra.?wide|ultra.?grand|grand.?angle|wide.?angle|0[,.]5\s*x|0[,.]5x/i;
 async function openRearCamera(mode="normal"){
  if(mode!=="wide")return await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
  const devices=await navigator.mediaDevices.enumerateDevices();
