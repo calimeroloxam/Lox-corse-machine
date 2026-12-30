@@ -423,11 +423,11 @@ $("createOperator").addEventListener("click",async()=>{
  const message=$("operatorMessage");message.textContent="";
  if(!/^[a-z0-9._-]{3,30}$/.test(username)){message.textContent="Identifiant invalide : 3 à 30 caractères (lettres, chiffres, point, tiret).";return;}
  if(!display_name){message.textContent="Saisis le nom de l’opérateur.";return;}
- if(!email||email.length>254||!email.includes("@")){message.textContent="Renseigne une adresse e-mail professionnelle valide.";return;}
+ if(email&&(email.length>254||!email.includes("@"))){message.textContent="Adresse e-mail invalide.";return;}
  if(password.length<10){message.textContent="Choisis un mot de passe d’au moins 10 caractères.";return;}
  const button=$("createOperator");button.disabled=true;button.textContent="Création…";
  try{
-  const {data,error}=await db.functions.invoke("manage-operators",{body:{action:"create_user",username,display_name,password,email}});
+  const {data,error}=await db.functions.invoke("manage-operators",{body:{action:"create_user",username,display_name,password,email:email||null}});
   if(error)throw error;
   if(!data||!data.success)throw new Error(data?.error||"Création impossible.");
   message.textContent="Utilisateur créé : "+username+". Il pourra se connecter avec cet identifiant et ce mot de passe.";
