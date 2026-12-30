@@ -396,7 +396,7 @@ async function refreshOperators(){
   const save=document.createElement("button");save.type="button";save.className="secondary";save.textContent="Enregistrer l’e-mail";
   save.addEventListener("click",async()=>{
    const email=input.value.trim();
-   if(!email||email.length>254||!email.includes("@")){$("operatorMessage").textContent="Adresse e-mail invalide.";return;}
+   if(email&&(email.length>254||!email.includes("@"))){$("operatorMessage").textContent="Adresse e-mail invalide.";return;}
    save.disabled=true;save.textContent="Enregistrement…";
    try{
     const {data:result,error:invokeError}=await db.functions.invoke("manage-operators",{body:{action:"set_email",user_id:p.user_id,email}});
