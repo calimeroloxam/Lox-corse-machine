@@ -413,7 +413,26 @@ async function refreshOperators(){
    }catch(e){$("operatorMessage").textContent="Erreur : "+(e.message||"modification impossible");}
    finally{save.disabled=false;save.textContent="Enregistrer l’e-mail";}
   });
-  card.append(save);list.append(card);
+  card.append(save);
+  const passwordLabel=document.createElement("label");passwordLabel.textContent="Nouveau mot de passe";
+  const passwordInput=document.createElement("input");passwordInput.type="password";passwordInput.autocomplete="new-password";passwordInput.placeholder="10 caractères minimum";passwordInput.minLength=10;passwordInput.maxLength=128;
+  passwordLabel.append(passwordInput);card.append(passwordLabel);
+  const reset=document.createElement("button");reset.type="button";reset.className="secondary";reset.textContent="Réinitialiser le mot de passe";
+  reset.addEventListener("click",async()=>{
+   const password=passwordInput.value;
+   if(password.length<10||password.length>128){$("operatorMessage").textContent="Le mot de passe doit contenir entre 10 et 128 caractères.";return;}
+   if(!window.confirm("Confirmer le changement du mot de passe de "+p.display_name+" ?"))return;
+   reset.disabled=true;reset.textContent="Modification…";
+   try{
+    const {data:result,error:invokeError}=await db.functions.invoke("manage-operators",{body:{action:"set_password",user_id:p.user_id,password}});
+    if(invokeError)throw invokeError;
+    if(!result?.success)throw new Error(result?.error||"Modification impossible.");
+    passwordInput.value="";
+    $("operatorMessage").textContent="Mot de passe modifié pour "+p.display_name+". Communique-lui ce nouveau mot de passe de façon sécurisée.";
+   }catch(e){$("operatorMessage").textContent="Erreur : "+(e.message||"modification impossible");}
+   finally{reset.disabled=false;reset.textContent="Réinitialiser le mot de passe";}
+  });
+  card.append(reset);list.append(card);
  });
  if(!data||!data.length)list.textContent="Aucun utilisateur.";
 }
