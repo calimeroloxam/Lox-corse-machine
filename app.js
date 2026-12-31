@@ -17,9 +17,14 @@ function getDeviceId(){let id=localStorage.getItem(DEVICE_KEY);if(!id){id=crypto
 function config(){try{return JSON.parse(localStorage.getItem(CONFIG_KEY)||"null")}catch{return null}}
 function stopCamera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$("video").srcObject=null;$("capture").disabled=true}
 async function boot(){
- const cfg=config();
+ let cfg=config();
  if(!cfg){show("config");return}
  if(!window.supabase){show("config");notify("La bibliothèque Supabase n'a pas chargé.");return}
+ try{
+  const configuredUrl=new URL(cfg.url);
+  const cleanUrl=configuredUrl.origin;
+  if(cfg.url!==cleanUrl){cfg.url=cleanUrl;localStorage.setItem(CONFIG_KEY,JSON.stringify(cfg));}
+ }catch{show("config");notify("URL Supabase invalide. Vérifie la configuration.");return}
  db=window.supabase.createClient(cfg.url,cfg.key,{auth:{storage:window.localStorage,storageKey:"sb-hkudjkzhrhjgkuioasjr-auth-token",persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  const {data:{session},error:sessionError}=await db.auth.getSession();
  if(sessionError)throw new Error("Restauration de la session impossible : "+sessionError.message);
